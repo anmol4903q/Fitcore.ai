@@ -16,7 +16,6 @@
   <script>window.FitcoreShell = true;</script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="account-state.js"></script>
-  <script src="supabase-config.js"></script>
 </head>
 <body>
   <div id="status" role="status">Opening Fitcore…</div>
@@ -63,6 +62,10 @@
     });
     (async () => {
       try {
+        const response = await fetch('public-config.json', {cache: 'no-cache'});
+        if (!response.ok) throw new Error('Fitcore could not load its sign-in settings. Please try again.');
+        window.FITCORE_CONFIG = {...await response.json(), ...window.FITCORE_CONFIG};
+        await import('./supabase-config.js');
         FitcoreAuth.onSessionEnd(() => {
           destination = 'index.html';
           saveAlert.hidden = true;
