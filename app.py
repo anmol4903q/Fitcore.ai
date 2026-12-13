@@ -3,6 +3,7 @@ import os
 import json
 import logging
 from datetime import datetime
+from pathlib import Path
 from uuid import UUID
 
 import httpx
@@ -27,8 +28,13 @@ log = logging.getLogger("fitcore")
 # ══════════════════════════════════════════════════════════════
 # SUPABASE CLIENT
 # ══════════════════════════════════════════════════════════════
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
+with Path(__file__).with_name("public-config.json").open(encoding="utf-8") as config_file:
+    public_config = json.load(config_file)
+default_project = public_config["supabaseUrl"].rstrip("/")
+SUPABASE_URL = (os.environ.get("SUPABASE_URL") or default_project).rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
+if not SUPABASE_KEY and SUPABASE_URL == default_project:
+    SUPABASE_KEY = public_config["supabaseAnonKey"]
 auth_http = httpx.Client(timeout=8.0)
 
 if not SUPABASE_URL or not SUPABASE_KEY:

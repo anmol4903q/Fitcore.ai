@@ -39,9 +39,10 @@
   }
 
   const settings = window.FITCORE_CONFIG || {};
-  const projectUrl = settings.supabaseUrl || 'https://eswkbttcgeqbuuadxnbg.supabase.co';
-  const anonKey = settings.supabaseAnonKey || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVzd2tidHRjZ2VxYnV1YWR4bmJnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcxOTcwMTYsImV4cCI6MjA5Mjc3MzAxNn0.ujQh3jK2EMUAiO3s28Edh7mdl45KYuQ1-3TpnaPJXKY';
-  const backend = new URL(settings.backendUrl || 'https://fitcore-backend-ib8k.onrender.com');
+  const projectUrl = settings.supabaseUrl;
+  const anonKey = settings.supabaseAnonKey;
+  if (!projectUrl || !anonKey || !settings.backendUrl) throw new Error('Fitcore could not load its sign-in settings.');
+  const backend = new URL(settings.backendUrl);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(backend.hostname);
   if (backend.protocol !== 'https:' && !(loopback && backend.protocol === 'http:')) throw new Error('The Fitcore API requires HTTPS.');
   const backendUrl = backend.href.replace(/\/+$/, '');

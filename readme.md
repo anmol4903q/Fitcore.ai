@@ -64,7 +64,7 @@ pip install -r requirements.txt
 
 ### 3. Connect Supabase
 
-Follow [the Supabase setup guide](SUPABASE_SETUP.md) to apply the schema and configure authentication. Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the Flask environment. Use a Supabase publishable or legacy anon key. Set `GROQ_API_KEY` if you use AI features. Sign-in, navigation, and account storage work independently of Groq.
+Follow [the Supabase setup guide](SUPABASE_SETUP.md) to apply the schema and configure authentication. The web app and Flask use the same project URL and publishable key in [public-config.json](public-config.json). Set `GROQ_API_KEY` on the server if you use AI features. Sign-in, navigation, and account storage work independently of Groq.
 
 ### 4. Run locally
 
@@ -72,7 +72,7 @@ Follow [the Supabase setup guide](SUPABASE_SETUP.md) to apply the schema and con
 python app.py
 ```
 
-In a second terminal, run `python -m http.server 5500 --bind 127.0.0.1` in the repository directory. Set the shell’s public backend URL to `http://127.0.0.1:5000` and open `http://127.0.0.1:5500/app.html`. Serve only this repository’s public files when hosting the frontend.
+In a second terminal, run `python -m http.server 5500 --bind 127.0.0.1` in the repository directory. Set `backendUrl` in your local copy of `public-config.json` to `http://127.0.0.1:5000` and open `http://127.0.0.1:5500/app.html`. Serve only this repository’s public files when hosting the frontend.
 
 The app keeps the login session in tab memory as you move between screens. Refreshing or closing the tab requires signing in again. Each user’s screen state is saved under their verified account. Older, unlabelled browser records are excluded because the app cannot establish who owns them.
 
@@ -82,7 +82,7 @@ Run the backend session tests with `python -m unittest discover -s tests`.
 
 ## 🌍 Deployment
 
-The backend is deployed using **Render**.
+Open [Fitcore on GitHub Pages](https://anmol4903q.github.io/Fitcore.ai/). The Flask API runs on Render and private records are stored in Supabase.
 
 ---
 

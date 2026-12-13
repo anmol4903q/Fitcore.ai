@@ -112,6 +112,37 @@ CREATE TABLE IF NOT EXISTS public.account_page_state (
   PRIMARY KEY (user_id, key)
 );
 
+-- Earlier hosted tables predate these columns. Leave historical records intact.
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS page TEXT DEFAULT 'chat';
+ALTER TABLE public.progress ADD COLUMN IF NOT EXISTS workout_done BOOLEAN DEFAULT FALSE;
+ALTER TABLE public.progress ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+CREATE UNIQUE INDEX IF NOT EXISTS progress_user_id_date_key ON public.progress (user_id, date);
+
+-- The oldest deployment had neither foreign key. Preserve any historical orphans,
+-- and enforce ownership and account-deletion cascades on new records.
+DO $$
+DECLARE
+  table_name TEXT;
+  has_orphans BOOLEAN;
+BEGIN
+  FOREACH table_name IN ARRAY ARRAY['messages', 'progress'] LOOP
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conrelid = format('public.%I', table_name)::regclass AND conname = table_name || '_user_id_fkey'
+    ) THEN
+      EXECUTE format('ALTER TABLE public.%I ADD CONSTRAINT %I FOREIGN KEY (user_id)
+                      REFERENCES public.users(id) ON DELETE CASCADE NOT VALID', table_name, table_name || '_user_id_fkey');
+    END IF;
+    EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I t WHERE t.user_id IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = t.user_id))', table_name) INTO has_orphans;
+    IF NOT has_orphans THEN
+      EXECUTE format('ALTER TABLE public.%I VALIDATE CONSTRAINT %I', table_name, table_name || '_user_id_fkey');
+    END IF;
+  END LOOP;
+END;
+$$;
+
 -- Authentication owns email uniqueness. Historical/public profile emails are metadata.
 ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_email_key;
 

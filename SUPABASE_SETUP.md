@@ -4,14 +4,14 @@
 
 1. Create or open the Supabase project that will hold the app’s users and fitness records.
 2. In its SQL Editor, run the complete [schema.sql](schema.sql) file as the project administrator. Use the same file for a fresh database or one that used the earlier Fitcore UUID schema. It creates the app tables, account ownership policies, and Auth trigger in a single transaction. It can be run again.
-3. Configure the shell’s `window.FITCORE_CONFIG` before `supabase-config.js` loads, or update that file’s public defaults. Set `supabaseUrl` to the project URL, `supabaseAnonKey` to the project’s publishable or legacy anon key, and `backendUrl` to the deployed Flask API. Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the Flask environment to the same URL and public key.
+3. The browser and Flask read [public-config.json](public-config.json). It contains the Supabase project URL, its **publishable** key and the Render API URL. For your own deployment, change those three public settings. Flask also accepts the environment overrides `SUPABASE_URL` and `SUPABASE_ANON_KEY`. Use a key from the same project when overriding the URL. Keep database passwords, service-role keys and Groq keys in server-side secret storage.
 4. In Authentication, enable the Email provider. If you enable **Confirm email**, registration waits for the confirmation link. Configure email delivery for the addresses you plan to use.
-5. In Authentication → URL Configuration, set **Site URL** to the application’s public base URL. Add all three redirect URLs below, replacing the example base with your actual site, including any repository subdirectory. For local development, add the same three paths on your localhost origin and port.
+5. In Authentication → URL Configuration, set **Site URL** to `https://anmol4903q.github.io/Fitcore.ai/app.html`. Add all three redirect URLs below. For another deployment or local development, use its public base URL or localhost origin and port.
 
 ```text
-https://example.org/Fitcore.ai/app.html?page=auth.html
-https://example.org/Fitcore.ai/app.html?page=auth.html&setup=1
-https://example.org/Fitcore.ai/app.html?page=auth.html&recovery=1
+https://anmol4903q.github.io/Fitcore.ai/app.html?page=auth.html
+https://anmol4903q.github.io/Fitcore.ai/app.html?page=auth.html&setup=1
+https://anmol4903q.github.io/Fitcore.ai/app.html?page=auth.html&recovery=1
 ```
 
 To enable **Continue with Google**, register a web OAuth client with Google, add the Supabase project’s OAuth callback as an authorized redirect URI, and enter the Google client ID and secret under Supabase Authentication → Providers → Google. The usual Google callback is `https://<project-ref>.supabase.co/auth/v1/callback`. Use the callback shown by your Supabase project. [Google OAuth setup](https://supabase.com/docs/guides/auth/social-login/auth-google) · [Redirect configuration](https://supabase.com/docs/guides/auth/redirect-urls)
