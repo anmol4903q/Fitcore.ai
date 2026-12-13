@@ -2,10 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
+<style>html:not([data-fitcore-access]) { visibility: hidden; }</style>
+<script src="page-entry.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FITCORE.AI — Set Up Your Profile</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <style>
 :root {
@@ -701,7 +703,6 @@ header{
 </div><!-- /setup-container -->
 
 <script>
-//const BACKEND = 'https://fitcore-backend-ib8k.onrender.com';
 const TOTAL_STEPS = 6;
 
 // ── STATE ──────────────────────────────────────────────────
@@ -986,13 +987,13 @@ async function finishSetup() {
 
     const profilePayload = { ...profile, name: _auth?.name || profile.nickname };
     // Save to backend
-    await fetch(`${BACKEND}/profile/save`, {
+    await fitcoreFetch(`${BACKEND}/profile/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ user_id: userId, profile: profilePayload })
     });
-    // Save to localStorage for instant access
-    localStorage.setItem('fitcore_profile_' + userId, JSON.stringify(profilePayload));
+    // Update the account-scoped screen state
+    fitcoreState.setItem('fitcore_profile_' + userId, JSON.stringify(profilePayload));
 
     setGenStep(1, 'done'); setGenBar(25);
     await sleep(400);
@@ -1001,7 +1002,7 @@ async function finishSetup() {
     setGenStep(2, 'active'); setGenBar(35);
 
     const prompt = buildPrompt(profile);
-    const chatRes = await fetch(`${BACKEND}/chat`, {
+    const chatRes = await fitcoreFetch(`${BACKEND}/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1022,8 +1023,8 @@ async function finishSetup() {
     setGenStep(3, 'active'); setGenBar(70);
 
     const parsed = parsePlanText(planText);
-    localStorage.setItem('fitcore_plan_v1', planText);
-    if (parsed) localStorage.setItem('fitcore_plan_full_v1', JSON.stringify(parsed));
+    fitcoreState.setItem('fitcore_plan_v1', planText);
+    if (parsed) fitcoreState.setItem('fitcore_plan_full_v1', JSON.stringify(parsed));
 
     setGenStep(3, 'done'); setGenBar(82);
     await sleep(400);
@@ -1033,7 +1034,7 @@ async function finishSetup() {
 
     if (parsed) {
       // Save full plan to backend
-      await fetch(`${BACKEND}/plan/save`, {
+      await fitcoreFetch(`${BACKEND}/plan/save`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ user_id: userId, plan: parsed, raw: planText })
@@ -1043,7 +1044,7 @@ async function finishSetup() {
       const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
       const todayTasks = parsed[todayName] || [];
       if (todayTasks.length) {
-        await fetch(`${BACKEND}/tasks`, {
+        await fitcoreFetch(`${BACKEND}/tasks`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ user_id: userId, tasks: todayTasks })

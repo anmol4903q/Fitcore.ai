@@ -21,7 +21,7 @@ FITCORE.AI is a chatbot-based fitness and wellness assistant designed to help us
 * **Frontend:** HTML, CSS, JavaScript
 * **Backend:** Python (Flask)
 * **AI Processing:** Language model integration
-* **Database:** SQLite
+* **Database and sign-in:** Supabase Postgres and Supabase Auth, with account-level row security
 * **Deployment:** Render
 
 ---
@@ -39,9 +39,10 @@ FITCORE.AI is a chatbot-based fitness and wellness assistant designed to help us
 
 ```
 fitcore-ai/
-│── app.py
-│── requirements.txt
-│── README.md
+├── app.html                  Signed-in browser session and navigation
+├── app.py                    Flask API
+├── schema.sql                Supabase tables and account ownership policies
+└── SUPABASE_SETUP.md         Database, sign-in and callback setup
 ```
 
 ---
@@ -51,8 +52,8 @@ fitcore-ai/
 ### 1. Clone the repository
 
 ```
-git clone https://github.com/your-username/fitcore-ai.git
-cd fitcore-ai
+git clone https://github.com/anmol4903q/Fitcore.ai.git
+cd Fitcore.ai
 ```
 
 ### 2. Install dependencies
@@ -61,17 +62,21 @@ cd fitcore-ai
 pip install -r requirements.txt
 ```
 
-### 3. Set environment variables
+### 3. Connect Supabase
 
-```
-GROQ_API_KEY=your_api_key_here
-```
+Follow [the Supabase setup guide](SUPABASE_SETUP.md) to apply the schema and configure authentication. Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the Flask environment. Use a Supabase publishable or legacy anon key. Set `GROQ_API_KEY` if you use AI features. Sign-in, navigation, and account storage work independently of Groq.
 
 ### 4. Run locally
 
 ```
 python app.py
 ```
+
+In a second terminal, run `python -m http.server 5500 --bind 127.0.0.1` in the repository directory. Set the shell’s public backend URL to `http://127.0.0.1:5000` and open `http://127.0.0.1:5500/app.html`. Serve only this repository’s public files when hosting the frontend.
+
+The app keeps the login session in tab memory as you move between screens. Refreshing or closing the tab requires signing in again. Each user’s screen state is saved under their verified account. Older, unlabelled browser records are excluded because the app cannot establish who owns them.
+
+Run the backend session tests with `python -m unittest discover -s tests`.
 
 ---
 

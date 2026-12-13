@@ -2,11 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
+<style>html:not([data-fitcore-access]) { visibility: hidden; }</style>
+<script src="page-entry.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FITCORE.AI — Progress Tracker</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <style>
 :root {
@@ -474,7 +476,6 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 // ─────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────
-//const BACKEND        = 'https://fitcore-backend-ib8k.onrender.com';
 const PLAN_FULL_KEY  = 'fitcore_plan_full_v1';
 const PLAN_KEY       = 'fitcore_plan_v1';
 const LOCAL_TASKS_PFX= 'fitcore_local_tasks_';
@@ -529,9 +530,9 @@ const DAY_ABB=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const DAY_KW={push:['push','chest','shoulder','tricep','bench','press','overhead'],pull:['pull','back','bicep','row','deadlift','lat','chin'],legs:['leg','squat','lunge','glute','hamstring','quad','calf'],core:['core','abs','plank','crunch','oblique'],rest:['rest','recovery','off','stretch','yoga','walk']};
 function detectDayType(t){const l=t.toLowerCase();for(const[type,kws]of Object.entries(DAY_KW)){if(kws.some(k=>l.includes(k)))return type;}return'general';}
 function getEffectivePlan(){
-  try{const r=localStorage.getItem(PLAN_FULL_KEY);if(r){const p=JSON.parse(r);if(p&&Object.keys(p).length)return p;}}catch{}
+  try{const r=fitcoreState.getItem(PLAN_FULL_KEY);if(r){const p=JSON.parse(r);if(p&&Object.keys(p).length)return p;}}catch{}
   // Raw text fallback
-  const raw=localStorage.getItem(PLAN_KEY);if(!raw)return null;
+  const raw=fitcoreState.getItem(PLAN_KEY);if(!raw)return null;
   const result={};const lines=raw.split('\n');let cur=null,ct='general';
   for(const line of lines){const tr=line.trim();if(!tr)continue;const lo=tr.toLowerCase();let md=null;for(const day of FULL_DAYS){if(lo.includes(day)&&(lo.includes('day')||lo.includes('-')||lo.includes(':'))){md=day;break;}}if(md){cur=md;ct=detectDayType(tr);if(!result[cur])result[cur]=[];continue;}if(cur){const cl=tr.replace(/^[\s\-\*•\d\.#:]+/,'').trim();if(cl.length<8||cl.length>200)continue;if(FULL_DAYS.some(d=>cl.toLowerCase().startsWith(d)))continue;result[cur].push({task_text:cl,day_type:ct,badge:'workout'});}}
   return Object.keys(result).length?result:null;
@@ -543,8 +544,8 @@ function getTodayDayName(){return new Date().toLocaleDateString('en-US',{weekday
 // ─────────────────────────────────────────────
 let todayTasks=[];let currentDType='general';let _charts={};
 
-function getLocalCompletions(date){try{return JSON.parse(localStorage.getItem(LOCAL_TASKS_PFX+date)||'{}');}catch{return{};}}
-function setLocalCompletion(date,id,val){const o=getLocalCompletions(date);o[id]=val;localStorage.setItem(LOCAL_TASKS_PFX+date,JSON.stringify(o));}
+function getLocalCompletions(date){try{return JSON.parse(fitcoreState.getItem(LOCAL_TASKS_PFX+date)||'{}');}catch{return{};}}
+function setLocalCompletion(date,id,val){const o=getLocalCompletions(date);o[id]=val;fitcoreState.setItem(LOCAL_TASKS_PFX+date,JSON.stringify(o));}
 
 // ─────────────────────────────────────────────
 // LOAD TODAY'S TASKS — 3-layer system
@@ -553,7 +554,7 @@ async function loadTodayTasks(){
   const today=todayStr();
   let backendTasks=[];
   try{
-    const res=await fetch(`${BACKEND}/tasks?user_id=${getUserId()}&date=${today}`);
+    const res=await fitcoreFetch(`${BACKEND}/tasks?user_id=${getUserId()}&date=${today}`);
     if(res.ok){const data=await res.json();backendTasks=data.tasks||[];}
   }catch{}
 
@@ -566,8 +567,8 @@ async function loadTodayTasks(){
       const localTasks=plan[getTodayDayName()]||[];
       if(localTasks.length>0){
         try{
-          await fetch(`${BACKEND}/tasks`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),tasks:localTasks})});
-          const res2=await fetch(`${BACKEND}/tasks?user_id=${getUserId()}&date=${today}`);
+          await fitcoreFetch(`${BACKEND}/tasks`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),tasks:localTasks})});
+          const res2=await fitcoreFetch(`${BACKEND}/tasks?user_id=${getUserId()}&date=${today}`);
           if(res2.ok){const d2=await res2.json();backendTasks=d2.tasks||[];}
         }catch{}
         if(backendTasks.length>0){
@@ -643,7 +644,7 @@ async function toggleTask(taskObj,itemEl){
   itemEl.classList.toggle('done',newState);
   setLocalCompletion(todayStr(),taskObj.id,newState);
   updateTodayProgress(todayTasks.filter(t=>t.completed).length,todayTasks.length);
-  try{await fetch(`${BACKEND}/tasks/update`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),task_id:taskObj.id,completed:newState})});}catch{}
+  try{await fitcoreFetch(`${BACKEND}/tasks/update`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),task_id:taskObj.id,completed:newState})});}catch{}
 }
 
 async function addCustomTask(){
@@ -651,7 +652,7 @@ async function addCustomTask(){
   const type=document.getElementById('customTaskType').value;
   if(!txt){showToast('Please enter a task description.','error');return;}
   try{
-    await fetch(`${BACKEND}/tasks`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),tasks:[{task_text:txt,day_type:currentDType||'general',badge:type}]})});
+    await fitcoreFetch(`${BACKEND}/tasks`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),tasks:[{task_text:txt,day_type:currentDType||'general',badge:type}]})});
   }catch{}
   document.getElementById('customTaskInput').value='';
   await loadTodayTasks();
@@ -666,7 +667,7 @@ async function fetchAIFeedback(){
   const missed=todayTasks.filter(t=>!t.completed).map(t=>t.task_text);
   const p=todayTasks.length?Math.round((done.length/todayTasks.length)*100):0;
   try{
-    const res=await fetch(`${BACKEND}/tasks/ai-feedback`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),completion_pct:p,day_type:currentDType,tasks_done:done,tasks_missed:missed})});
+    const res=await fitcoreFetch(`${BACKEND}/tasks/ai-feedback`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),completion_pct:p,day_type:currentDType,tasks_done:done,tasks_missed:missed})});
     const data=await res.json();txt.innerHTML=parseMd(data.feedback||'Great work today! Keep it up 💪');
   }catch{txt.textContent='💪 Excellent work completing today\'s workout! Consistency is the key to results.';}
 }
@@ -702,7 +703,7 @@ async function loadWeeklyView(){
   const cm={push:'var(--push)',pull:'var(--pull)',legs:'var(--legs)',core:'var(--core)',rest:'var(--rest)',general:'var(--general)'};
   let histByDate={};
   try{
-    const res=await fetch(`${BACKEND}/tasks/history?user_id=${getUserId()}`);
+    const res=await fitcoreFetch(`${BACKEND}/tasks/history?user_id=${getUserId()}`);
     if(res.ok){const data=await res.json();(data.weekly_days||[]).forEach(r=>{histByDate[r.date]={done:r.done||0,total:r.total||0,day_type:r.day_type};});
     renderDtypeBreakdown(data.by_day_type||[]);renderLineChart(data.by_date||[]);renderBarChart(data.by_day_type||[]);}
   }catch{}
@@ -760,7 +761,7 @@ function renderBarChart(byDayType){
 }
 
 async function loadWeightData(){
-  try{const res=await fetch(`${BACKEND}/progress?user_id=${getUserId()}`);if(!res.ok)return;const data=await res.json();const records=data.progress||[];renderWeightHistory(records);renderWeightTrendChart(records);prefillWeightToday(records);}catch{}
+  try{const res=await fitcoreFetch(`${BACKEND}/progress?user_id=${getUserId()}`);if(!res.ok)return;const data=await res.json();const records=data.progress||[];renderWeightHistory(records);renderWeightTrendChart(records);prefillWeightToday(records);}catch{}
 }
 function prefillWeightToday(records){const r=records.find(r=>r.date===todayStr());if(r){document.getElementById('weightInput').value=r.weight||'';document.getElementById('workoutCheck').checked=!!r.workout_done;}}
 function renderWeightHistory(records){
@@ -786,7 +787,7 @@ async function saveWeight(){
   const weight=parseFloat(document.getElementById('weightInput').value);const workout=document.getElementById('workoutCheck').checked;
   if(isNaN(weight)||weight<=0){showSaveStatus('Enter a valid weight.','error');return;}
   try{
-    const res=await fetch(`${BACKEND}/progress`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),weight,workout_done:workout})});
+    const res=await fitcoreFetch(`${BACKEND}/progress`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),weight,workout_done:workout})});
     if(!res.ok)throw new Error();
     // Also push to Supabase via backend
     try{
@@ -827,7 +828,7 @@ const STREAK_KEY='fitcore_streak_v1';
 function getTodayStr2(){return new Date().toISOString().slice(0,10);}
 function loadAndRenderStreak(){
   let sd={count:0,lastDate:null};
-  try{const r=localStorage.getItem(STREAK_KEY);if(r)sd=JSON.parse(r);}catch{}
+  try{const r=fitcoreState.getItem(STREAK_KEY);if(r)sd=JSON.parse(r);}catch{}
   const today=getTodayStr2();
   const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);
   const yStr=yesterday.toISOString().slice(0,10);
@@ -837,7 +838,7 @@ function loadAndRenderStreak(){
     if(sd.lastDate===yStr)count++;
     else if(!sd.lastDate)count=1;
     else count=1;
-    localStorage.setItem(STREAK_KEY,JSON.stringify({count,lastDate:today}));
+    fitcoreState.setItem(STREAK_KEY,JSON.stringify({count,lastDate:today}));
   }
   // Render
   const flame=document.getElementById('rpFlame');

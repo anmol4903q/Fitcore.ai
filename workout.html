@@ -2,10 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
+<style>html:not([data-fitcore-access]) { visibility: hidden; }</style>
+<script src="page-entry.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FITCORE.AI — Workout Planner</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <style>
 :root {
@@ -377,7 +379,6 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 // ─────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────
-//const BACKEND        = 'https://fitcore-backend-ib8k.onrender.com';
 const CHAT_KEY       = 'fitcore_workout_chat_v2';
 const PLAN_KEY       = 'fitcore_plan_v1';
 const PLAN_FULL_KEY  = 'fitcore_plan_full_v1';
@@ -473,22 +474,22 @@ const PLAN_TRIGGERS=['7-day','week plan','weekly plan','workout plan','ppl','rou
 function looksLikePlan(t){const l=t.toLowerCase();return FULL_DAYS.filter(d=>l.includes(d)).length>=3||PLAN_TRIGGERS.some(tr=>l.includes(tr));}
 
 async function savePlan(botReply){
-  localStorage.setItem(PLAN_KEY,botReply);
+  fitcoreState.setItem(PLAN_KEY,botReply);
   const parsed=parsePlanText(botReply);
   if(!parsed)return false;
-  localStorage.setItem(PLAN_FULL_KEY,JSON.stringify(parsed));
+  fitcoreState.setItem(PLAN_FULL_KEY,JSON.stringify(parsed));
   const now=new Date().toISOString();
   const meta={createdAt:now,dayCount:Object.keys(parsed).length};
-  localStorage.setItem(PLAN_META_KEY,JSON.stringify(meta));
+  fitcoreState.setItem(PLAN_META_KEY,JSON.stringify(meta));
 
   // Push today's tasks to backend
   const todayName=new Date().toLocaleDateString('en-US',{weekday:'long'}).toLowerCase();
   const todayTasks=parsed[todayName]||[];
   if(todayTasks.length){
-    try{await fetch(`${BACKEND}/tasks`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),tasks:todayTasks})});}catch{}
+    try{await fitcoreFetch(`${BACKEND}/tasks`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),tasks:todayTasks})});}catch{}
   }
   // Push full plan to backend
-  try{await fetch(`${BACKEND}/plan/save`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),plan:parsed,raw:botReply})});}catch{}
+  try{await fitcoreFetch(`${BACKEND}/plan/save`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),plan:parsed,raw:botReply})});}catch{}
 
   updatePlanUI(parsed,meta);
   return true;
@@ -526,8 +527,8 @@ function updatePlanUI(parsed,meta){
 
 function loadExistingPlan(){
   try{
-    const raw=localStorage.getItem(PLAN_FULL_KEY);
-    const meta=JSON.parse(localStorage.getItem(PLAN_META_KEY)||'null');
+    const raw=fitcoreState.getItem(PLAN_FULL_KEY);
+    const meta=JSON.parse(fitcoreState.getItem(PLAN_META_KEY)||'null');
     if(!raw)return false;
     const parsed=JSON.parse(raw);
     if(!parsed||!Object.keys(parsed).length)return false;
@@ -538,7 +539,7 @@ function loadExistingPlan(){
 
 function clearPlan(){
   if(!confirm('Clear your saved workout plan?'))return;
-  ['fitcore_plan_v1','fitcore_plan_full_v1','fitcore_plan_meta_v1'].forEach(k=>localStorage.removeItem(k));
+  ['fitcore_plan_v1','fitcore_plan_full_v1','fitcore_plan_meta_v1'].forEach(k=>fitcoreState.removeItem(k));
   document.getElementById('planBanner').style.display='none';
   const body=document.getElementById('planStatusBody');
   if(body)body.innerHTML='<span style="color:var(--text-dim)">No plan generated yet.</span>';
@@ -562,8 +563,8 @@ function escHtml(t){return(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 // CHAT STATE
 // ─────────────────────────────────────────────
 let chatLog=[];let hasMessages=false;
-function saveChatLog(){try{localStorage.setItem(CHAT_KEY,JSON.stringify(chatLog.slice(-120)));}catch{}}
-function loadChatLog(){try{const raw=localStorage.getItem(CHAT_KEY);if(!raw)return false;const saved=JSON.parse(raw);if(!Array.isArray(saved)||!saved.length)return false;chatLog=saved;saved.forEach(m=>renderMsg(m.content,m.role==='assistant'?'bot':'user',m.time,false));return true;}catch{return false;}}
+function saveChatLog(){try{fitcoreState.setItem(CHAT_KEY,JSON.stringify(chatLog.slice(-120)));}catch{}}
+function loadChatLog(){try{const raw=fitcoreState.getItem(CHAT_KEY);if(!raw)return false;const saved=JSON.parse(raw);if(!Array.isArray(saved)||!saved.length)return false;chatLog=saved;saved.forEach(m=>renderMsg(m.content,m.role==='assistant'?'bot':'user',m.time,false));return true;}catch{return false;}}
 function showMessages(){if(hasMessages)return;hasMessages=true;document.getElementById('emptyState').style.display='none';document.getElementById('messages').style.display='flex';document.getElementById('quickPrompts').style.display='flex';}
 function clearChat(){if(!confirm('Clear workout chat history?'))return;document.getElementById('messages').innerHTML='';document.getElementById('messages').style.display='none';document.getElementById('quickPrompts').style.display='none';document.getElementById('emptyState').style.display='flex';hasMessages=false;chatLog=[];saveChatLog();}
 
@@ -603,7 +604,7 @@ function showPlanSavedNotice(parsed){
 // ── PROFILE CONTEXT ─────────────────────────
 function getProfileContext(){
   const uid=(_currentUser||getLocalAuth())?.uid;if(!uid)return'';
-  let p=null;try{p=JSON.parse(localStorage.getItem('fitcore_profile_'+uid));}catch{}
+  let p=null;try{p=JSON.parse(fitcoreState.getItem('fitcore_profile_'+uid));}catch{}
   if(!p||!p.goal)return'';
   const goalMap={bulk:'build muscle (bulk)',cut:'lose fat (cut)',maintain:'stay fit',strength:'build strength',endurance:'build endurance'};
   const trainMap={gym:'gym with full equipment',home_dumbbell:'home with dumbbells',calisthenics:'bodyweight/calisthenics',hybrid:'hybrid gym+home'};
@@ -615,7 +616,7 @@ function getProfileContext(){
 
 function sendWithProfile(){
   const uid=(_currentUser||getLocalAuth())?.uid;if(!uid)return;
-  let p=null;try{p=JSON.parse(localStorage.getItem('fitcore_profile_'+uid));}catch{}
+  let p=null;try{p=JSON.parse(fitcoreState.getItem('fitcore_profile_'+uid));}catch{}
   if(!p||!p.goal){showToast('Complete your profile setup first!','error');setTimeout(()=>window.location.href='profile-setup.html',1500);return;}
   const goalMap={bulk:'build muscle (bulking)',cut:'lose fat (cutting)',maintain:'stay fit and maintain weight',strength:'build strength',endurance:'build cardiovascular endurance'};
   const trainMap={gym:'gym with full equipment (barbells, machines, cables, dumbbells)',home_dumbbell:'home with dumbbells and basic equipment',calisthenics:'bodyweight/calisthenics only',hybrid:'hybrid of gym and home exercises'};
@@ -637,7 +638,7 @@ async function sendMessage(){
   const profileCtx=looksLikePlan(text)?getProfileContext():'';
   const msgWithCtx=profileCtx?`${profileCtx}\n\n${text}`:text;
   try{
-    const res=await fetch(`${BACKEND}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msgWithCtx,user_id:getUserId(),history:chatLog.slice(-24).map(m=>({role:m.role,content:m.content}))})});
+    const res=await fitcoreFetch(`${BACKEND}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msgWithCtx,user_id:getUserId(),history:chatLog.slice(-24).map(m=>({role:m.role,content:m.content}))})});
     if(!res.ok)throw new Error();const data=await res.json();removeTyping();
     const botTime=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
     addMsg(data.reply,'bot');chatLog.push({role:'assistant',content:data.reply,time:botTime});saveChatLog();
@@ -646,7 +647,7 @@ async function sendMessage(){
     if(looksLikePlan(data.reply)){
       const saved=await savePlan(data.reply);
       if(saved){
-        const parsed=JSON.parse(localStorage.getItem(PLAN_FULL_KEY)||'{}');
+        const parsed=JSON.parse(fitcoreState.getItem(PLAN_FULL_KEY)||'{}');
         showPlanSavedNotice(parsed);
         showToast('✅ Workout plan saved to Progress Tracker!','success');
       }
@@ -678,7 +679,7 @@ function showToast(msg,type=''){const ex=document.querySelector('.toast');if(ex)
   else{
     const a=_currentUser||getLocalAuth();
     const uid=a?.uid;
-    let profile=null;try{profile=JSON.parse(localStorage.getItem('fitcore_profile_'+uid));}catch{}
+    let profile=null;try{profile=JSON.parse(fitcoreState.getItem('fitcore_profile_'+uid));}catch{}
     const callName=profile?.nickname||a?.name?.split(' ')[0]||'Champ';
     if(profile&&profile.goal){
       const goalMap={bulk:'build muscle',cut:'lose fat',maintain:'stay fit',strength:'build strength',endurance:'build endurance'};

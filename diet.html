@@ -2,10 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
+<style>html:not([data-fitcore-access]) { visibility: hidden; }</style>
+<script src="page-entry.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FITCORE.AI — Diet Advisor</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <style>
 :root {
@@ -521,7 +523,6 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 // ─────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────
-//const BACKEND      = 'https://fitcore-backend-ib8k.onrender.com';
 const CHAT_KEY     = 'fitcore_diet_chat_v2';
 const FOOD_LOG_KEY = 'fitcore_food_log_v1';
 const WATER_KEY    = 'fitcore_water_v1';
@@ -541,7 +542,7 @@ async function initAuth(){
 // ─── AUTO-FILL MACRO CALC FROM PROFILE ──────
 function prefillFromProfile(){
   const uid=(_currentUser||getLocalAuth())?.uid;if(!uid)return;
-  let profile=null;try{profile=JSON.parse(localStorage.getItem('fitcore_profile_'+uid));}catch{}
+  let profile=null;try{profile=JSON.parse(fitcoreState.getItem('fitcore_profile_'+uid));}catch{}
   if(!profile)return;
   if(profile.weight){const w=document.getElementById('mfWeight');if(w&&!w.value)w.value=profile.weight_unit==='lbs'?Math.round(profile.weight*0.453592):profile.weight;}
   if(profile.height){const h=document.getElementById('mfHeight');if(h&&!h.value)h.value=profile.height_unit==='ft'?Math.round(profile.height*30.48):profile.height;}
@@ -565,13 +566,13 @@ function closeToolsPanel(){
 async function syncFoodLogToSupabase(items){
   const uid=(_currentUser||getLocalAuth())?.uid;if(!uid)return;
   try{
-    await fetch(`${BACKEND}/diet/foodlog`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,date:todayStr(),items})});
+    await fitcoreFetch(`${BACKEND}/diet/foodlog`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,date:todayStr(),items})});
   }catch(e){console.warn('Food log sync failed:',e.message);}
 }
 async function syncWaterToSupabase(cups){
   const uid=(_currentUser||getLocalAuth())?.uid;if(!uid)return;
   try{
-    await fetch(`${BACKEND}/diet/water`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,date:todayStr(),cups})});
+    await fitcoreFetch(`${BACKEND}/diet/water`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,date:todayStr(),cups})});
   }catch(e){console.warn('Water sync failed:',e.message);}
 }
 
@@ -610,8 +611,8 @@ function pct(val,tgt){return tgt>0?Math.min(100,Math.round(val/tgt*100)):0;}
 // MACRO CALCULATOR (Mifflin-St Jeor)
 // ─────────────────────────────────────────────
 let macroTargets=null;
-function getMacroTargets(){try{return JSON.parse(localStorage.getItem(MACROS_KEY))||null;}catch{return null;}}
-function saveMacroTargets(t){localStorage.setItem(MACROS_KEY,JSON.stringify(t));}
+function getMacroTargets(){try{return JSON.parse(fitcoreState.getItem(MACROS_KEY))||null;}catch{return null;}}
+function saveMacroTargets(t){fitcoreState.setItem(MACROS_KEY,JSON.stringify(t));}
 
 function calculateMacros(){
   const weight=parseFloat(document.getElementById('mfWeight').value);
@@ -658,8 +659,8 @@ function updateRpMacros(){
 // ─────────────────────────────────────────────
 // FOOD LOG
 // ─────────────────────────────────────────────
-function getFoodLog(){try{const all=JSON.parse(localStorage.getItem(FOOD_LOG_KEY)||'{}');return all[todayStr()]||[];}catch{return[];}}
-function saveFoodLog(items){try{const all=JSON.parse(localStorage.getItem(FOOD_LOG_KEY)||'{}');all[todayStr()]=items;const keys=Object.keys(all).sort().slice(-14);const t={};keys.forEach(k=>{t[k]=all[k];});localStorage.setItem(FOOD_LOG_KEY,JSON.stringify(t));}catch{}}
+function getFoodLog(){try{const all=JSON.parse(fitcoreState.getItem(FOOD_LOG_KEY)||'{}');return all[todayStr()]||[];}catch{return[];}}
+function saveFoodLog(items){try{const all=JSON.parse(fitcoreState.getItem(FOOD_LOG_KEY)||'{}');all[todayStr()]=items;const keys=Object.keys(all).sort().slice(-14);const t={};keys.forEach(k=>{t[k]=all[k];});fitcoreState.setItem(FOOD_LOG_KEY,JSON.stringify(t));}catch{}}
 
 function addFoodItem(){
   const name=(document.getElementById('flFood').value||'').trim();
@@ -725,8 +726,8 @@ function updateIntakeBars(tot){
 // WATER TRACKER
 // ─────────────────────────────────────────────
 const WATER_GOAL=8;
-function getWaterCount(){try{const all=JSON.parse(localStorage.getItem(WATER_KEY)||'{}');return all[todayStr()]||0;}catch{return 0;}}
-function saveWaterCount(n){try{const all=JSON.parse(localStorage.getItem(WATER_KEY)||'{}');all[todayStr()]=n;localStorage.setItem(WATER_KEY,JSON.stringify(all));}catch{}}
+function getWaterCount(){try{const all=JSON.parse(fitcoreState.getItem(WATER_KEY)||'{}');return all[todayStr()]||0;}catch{return 0;}}
+function saveWaterCount(n){try{const all=JSON.parse(fitcoreState.getItem(WATER_KEY)||'{}');all[todayStr()]=n;fitcoreState.setItem(WATER_KEY,JSON.stringify(all));}catch{}}
 function addWater(){const n=Math.min(WATER_GOAL,getWaterCount()+1);saveWaterCount(n);syncWaterToSupabase(n);renderWater();updateSidebar();if(n===WATER_GOAL)showToast('🎉 Daily water goal reached! 2000ml ✓','success');}
 function resetWater(){saveWaterCount(0);renderWater();updateSidebar();}
 function renderWater(){
@@ -749,14 +750,14 @@ const DIET_GOALS=[
   {id:'bulk',icon:'💪',name:'Bulk',desc:'Build muscle with surplus'},
   {id:'recomp',icon:'🔄',name:'Recomp',desc:'Lose fat, gain muscle'}
 ];
-let activeGoal=localStorage.getItem(GOAL_KEY)||'maintain';
+let activeGoal=fitcoreState.getItem(GOAL_KEY)||'maintain';
 
 function renderGoalCards(){
   const el=document.getElementById('goalCards');
   el.innerHTML=DIET_GOALS.map(g=>`<div class="goal-card${g.id===activeGoal?' active':''}" onclick="setDietGoal('${g.id}')"><div class="goal-card-icon">${g.icon}</div><div class="goal-card-name">${g.name}</div><div class="goal-card-desc">${g.desc}</div></div>`).join('');
 }
 function setDietGoal(id){
-  activeGoal=id;localStorage.setItem(GOAL_KEY,id);renderGoalCards();
+  activeGoal=id;fitcoreState.setItem(GOAL_KEY,id);renderGoalCards();
   const g=DIET_GOALS.find(g=>g.id===id);
   const tag=document.getElementById('activeGoalTag');if(tag&&g)tag.textContent=`${g.icon} ${g.name}`;
   showToast(`Diet goal: ${g?.name}`,'success');
@@ -806,8 +807,8 @@ function parseMarkdown(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').re
 // CHAT STATE
 // ─────────────────────────────────────────────
 let chatLog=[];let hasMessages=false;
-function saveChatLog(){try{localStorage.setItem(CHAT_KEY,JSON.stringify(chatLog.slice(-120)));}catch{}}
-function loadChatLog(){try{const raw=localStorage.getItem(CHAT_KEY);if(!raw)return false;const saved=JSON.parse(raw);if(!Array.isArray(saved)||!saved.length)return false;chatLog=saved;saved.forEach(m=>renderMsg(m.content,m.role==='assistant'?'bot':'user',m.time,false));return true;}catch{return false;}}
+function saveChatLog(){try{fitcoreState.setItem(CHAT_KEY,JSON.stringify(chatLog.slice(-120)));}catch{}}
+function loadChatLog(){try{const raw=fitcoreState.getItem(CHAT_KEY);if(!raw)return false;const saved=JSON.parse(raw);if(!Array.isArray(saved)||!saved.length)return false;chatLog=saved;saved.forEach(m=>renderMsg(m.content,m.role==='assistant'?'bot':'user',m.time,false));return true;}catch{return false;}}
 function showMessages(){if(hasMessages)return;hasMessages=true;document.getElementById('emptyState').style.display='none';document.getElementById('messages').style.display='flex';document.getElementById('quickPrompts').style.display='flex';}
 function clearChat(){if(!confirm('Clear diet chat history?'))return;document.getElementById('messages').innerHTML='';document.getElementById('messages').style.display='none';document.getElementById('quickPrompts').style.display='none';document.getElementById('emptyState').style.display='flex';hasMessages=false;chatLog=[];saveChatLog();}
 
@@ -850,7 +851,7 @@ async function sendMessage(){
   ctx+=` Water: ${getWaterCount()}/8 cups. User question: ${text}`;
 
   try{
-    const res=await fetch(`${BACKEND}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:ctx,user_id:getUserId(),history:chatLog.slice(-20).map(m=>({role:m.role,content:m.content}))})});
+    const res=await fitcoreFetch(`${BACKEND}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:ctx,user_id:getUserId(),history:chatLog.slice(-20).map(m=>({role:m.role,content:m.content}))})});
     if(!res.ok)throw new Error();const data=await res.json();removeTyping();
     const botTime=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
     addMsg(data.reply,'bot');chatLog.push({role:'assistant',content:data.reply,time:botTime});saveChatLog();
