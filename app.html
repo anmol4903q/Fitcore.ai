@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Fitcore.ai</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #142035; background: #f4f7ff; font: 16px/1.5 system-ui,sans-serif; }
+    #status { padding: 2rem; }
+    #screen { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: white; }
+    #sync-alert { position: fixed; z-index: 1; bottom: 1rem; left: 1rem; padding: .7rem 1rem; background: #fff5d9; color: #35290c; border: 1px solid #8e7133; }
+    button { font: inherit; cursor: pointer; }
+  </style>
+  <script>window.FitcoreShell = true;</script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="account-state.js"></script>
+  <script src="supabase-config.js"></script>
+</head>
+<body>
+  <div id="status" role="status">Opening Fitcore…</div>
+  <button id="retry" type="button" hidden>Try again</button>
+  <iframe id="screen" title="Fitcore" hidden referrerpolicy="no-referrer"></iframe>
+  <div id="sync-alert" role="alert" hidden>Some changes haven’t been saved. <button type="button">Retry save</button></div>
+  <noscript>Enable JavaScript to sign in to Fitcore.</noscript>
+  <script>
+    const pages = new Set(['auth.html', 'index.html', 'profile-setup.html', 'workout.html', 'diet.html', 'mental.html', 'progress.html']);
+    const query = new URLSearchParams(location.search);
+    const requested = pages.has(query.get('page')) ? query.get('page') : 'index.html';
+    let destination = requested === 'auth.html' ? 'index.html' : requested;
+    if (query.get('setup') === '1') destination = 'profile-setup.html';
+    window.fitcoreDestination = () => {
+      const next = destination;
+      destination = 'index.html';
+      return next;
+    };
+    const frame = document.getElementById('screen');
+    const statusText = document.getElementById('status');
+    const retry = document.getElementById('retry');
+    const saveAlert = document.getElementById('sync-alert');
+    window.addEventListener('fitcore-save-status', event => { saveAlert.hidden = !event.detail.failed; });
+    saveAlert.querySelector('button').onclick = () => FitcoreStorage.flush().catch(() => {});
+    retry.onclick = () => location.reload();
+    function mount(page) {
+      frame.hidden = true;
+      frame.src = page;
+      statusText.hidden = false;
+      statusText.textContent = 'Opening Fitcore…';
+      retry.hidden = true;
+    }
+    frame.addEventListener('load', () => {
+      const page = frame.contentWindow.location.pathname.split('/').pop();
+      if (!pages.has(page)) return;
+      frame.hidden = false;
+      statusText.hidden = true;
+      document.title = frame.contentDocument.title;
+      const url = new URL(location.href);
+      url.search = '';
+      url.hash = '';
+      url.searchParams.set('page', page);
+      history.replaceState(null, '', url);
+    });
+    (async () => {
+      try {
+        FitcoreAuth.onSessionEnd(() => {
+          destination = 'index.html';
+          saveAlert.hidden = true;
+          mount('auth.html');
+        });
+        const user = await FitcoreAuth.ready();
+        if (FitcoreAuth.isRecovering() || query.get('recovery') === '1') mount('auth.html?recovery=1');
+        else if (user) mount(window.fitcoreDestination());
+        else mount('auth.html');
+      } catch (error) {
+        frame.hidden = true;
+        statusText.textContent = error.message || 'Fitcore could not connect. Please try again.';
+        retry.hidden = false;
+      }
+    })();
+  </script>
+</body>
+</html>

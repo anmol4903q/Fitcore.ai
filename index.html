@@ -2,10 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
+<style>html:not([data-fitcore-access]) { visibility: hidden; }</style>
+<script src="page-entry.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FITCORE.AI — Chat</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <style>
 :root {
@@ -374,7 +376,6 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 // ─────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────
-//const BACKEND       = 'https://fitcore-backend-ib8k.onrender.com';
 const CHAT_KEY      = 'fitcore_chat_v5';
 const PLAN_FULL_KEY = 'fitcore_plan_full_v1';
 const PLAN_KEY      = 'fitcore_plan_v1';
@@ -405,7 +406,7 @@ function updateStreak() {
   const today = getTodayStr();
   let streakData = { count: 0, lastDate: null };
   try {
-    const raw = localStorage.getItem(STREAK_KEY);
+    const raw = fitcoreState.getItem(STREAK_KEY);
     if (raw) streakData = JSON.parse(raw);
   } catch {}
 
@@ -434,7 +435,7 @@ function updateStreak() {
   }
 
   streakData.lastDate = today;
-  localStorage.setItem(STREAK_KEY, JSON.stringify(streakData));
+  fitcoreState.setItem(STREAK_KEY, JSON.stringify(streakData));
   renderStreak(streakData.count, true);
   return streakData.count;
 }
@@ -474,20 +475,20 @@ async function checkProfileComplete() {
   const auth = _currentUser || getLocalAuth();
   if (!auth || !auth.uid) return;
 
-  // Check localStorage for saved profile data
+  // Use the signed-in account’s screen state
   const profileKey = 'fitcore_profile_' + auth.uid;
   let profile = null;
-  try { profile = JSON.parse(localStorage.getItem(profileKey)); } catch {}
+  try { profile = JSON.parse(fitcoreState.getItem(profileKey)); } catch {}
 
   // Also check backend
   if (!profile) {
     try {
-      const res = await fetch(`${BACKEND}/profile/load?user_id=${auth.uid}`);
+      const res = await fitcoreFetch(`${BACKEND}/profile/load?user_id=${auth.uid}`);
       if (res.ok) {
         const data = await res.json();
         profile = data.profile;
         if (profile && Object.keys(profile).length > 0) {
-          localStorage.setItem(profileKey, JSON.stringify(profile));
+          fitcoreState.setItem(profileKey, JSON.stringify(profile));
         }
       }
     } catch {}
@@ -548,10 +549,10 @@ function updateSyncCard() {
   if (!el) return;
   if (a && a.uid) {
     el.className = 'sync-card synced';
-    el.innerHTML = `<strong>☁ Cloud Sync Active</strong>Signed in as ${escHtml(a.name||a.email)}. Data saved securely.`;
+    el.innerHTML = `<strong>☁ Cloud Sync Active</strong>Signed in as ${escHtml(a.name||a.email)}. `;
   } else {
     el.className = 'sync-card guest';
-    el.innerHTML = `<strong>Guest Mode</strong>Data local only. <a onclick="window.location.href='auth.html'">Sign in</a> for cloud sync.`;
+    el.innerHTML = `<strong>Signed out</strong> <a onclick="window.location.href='auth.html'">Sign in</a> for cloud sync.`;
   }
 }
 
@@ -578,7 +579,7 @@ function updateMetrics(){
   document.getElementById('metricWeek').textContent='W'+wk;
   document.getElementById('metricDay').textContent=dy;
   document.getElementById('statWeek').textContent='W'+wk;
-  try{document.getElementById('statLogs').textContent=localStorage.getItem(LOG_COUNT_KEY)||0;}catch{}
+  try{document.getElementById('statLogs').textContent=fitcoreState.getItem(LOG_COUNT_KEY)||0;}catch{}
 }
 
 // ─────────────────────────────────────────────
@@ -592,17 +593,17 @@ const PLAN_TRIGGERS=['7-day','week plan','weekly plan','workout plan','ppl','rou
 function looksLikePlan(t){const l=t.toLowerCase();return FULL_DAYS.filter(d=>l.includes(d)).length>=3||PLAN_TRIGGERS.some(t=>l.includes(t));}
 async function savePlanIfDetected(userText,botReply){
   if(!looksLikePlan(botReply))return;
-  localStorage.setItem(PLAN_KEY,botReply);
+  fitcoreState.setItem(PLAN_KEY,botReply);
   const parsed=parsePlanText(botReply);if(!parsed)return;
-  localStorage.setItem(PLAN_FULL_KEY,JSON.stringify(parsed));
+  fitcoreState.setItem(PLAN_FULL_KEY,JSON.stringify(parsed));
   const today=new Date().toLocaleDateString('en-US',{weekday:'long'}).toLowerCase();
   const todayTasks=parsed[today]||[];
-  if(todayTasks.length){try{await fetch(`${BACKEND}/tasks`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),tasks:todayTasks})});}catch{}}
-  try{await fetch(`${BACKEND}/plan/save`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),plan:parsed,raw:botReply})});}catch{}
+  if(todayTasks.length){try{await fitcoreFetch(`${BACKEND}/tasks`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),tasks:todayTasks})});}catch{}}
+  try{await fitcoreFetch(`${BACKEND}/plan/save`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),plan:parsed,raw:botReply})});}catch{}
   document.getElementById('planBanner').style.display='flex';
   showToast('✅ Workout plan saved to Progress Tracker!','success');
 }
-function checkExistingPlan(){if(localStorage.getItem(PLAN_FULL_KEY))document.getElementById('planBanner').style.display='flex';}
+function checkExistingPlan(){if(fitcoreState.getItem(PLAN_FULL_KEY))document.getElementById('planBanner').style.display='flex';}
 
 // ─────────────────────────────────────────────
 // MARKDOWN + UTILS
@@ -614,8 +615,8 @@ function escHtml(t){return(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 // CHAT STATE
 // ─────────────────────────────────────────────
 let chatLog=[];let hasMessages=false;
-function saveChatLog(){try{localStorage.setItem(CHAT_KEY,JSON.stringify(chatLog.slice(-120)));}catch{}}
-function loadChatLog(){try{const raw=localStorage.getItem(CHAT_KEY);if(!raw)return false;const saved=JSON.parse(raw);if(!Array.isArray(saved)||!saved.length)return false;chatLog=saved;saved.forEach(m=>renderMsg(m.content,m.role==='assistant'?'bot':'user',m.time,false));return true;}catch{return false;}}
+function saveChatLog(){try{fitcoreState.setItem(CHAT_KEY,JSON.stringify(chatLog.slice(-120)));}catch{}}
+function loadChatLog(){try{const raw=fitcoreState.getItem(CHAT_KEY);if(!raw)return false;const saved=JSON.parse(raw);if(!Array.isArray(saved)||!saved.length)return false;chatLog=saved;saved.forEach(m=>renderMsg(m.content,m.role==='assistant'?'bot':'user',m.time,false));return true;}catch{return false;}}
 function showMessages(){if(hasMessages)return;hasMessages=true;document.getElementById('emptyState').style.display='none';document.getElementById('messages').style.display='flex';document.getElementById('quickPrompts').style.display='flex';}
 function clearChat(){if(!confirm('Clear all chat history?'))return;document.getElementById('messages').innerHTML='';document.getElementById('messages').style.display='none';document.getElementById('quickPrompts').style.display='none';document.getElementById('emptyState').style.display='flex';hasMessages=false;chatLog=[];saveChatLog();updateMetrics();}
 
@@ -646,7 +647,7 @@ function buildProfileContext() {
   if (!auth || !auth.uid) return '';
   const profileKey = 'fitcore_profile_' + auth.uid;
   let profile = null;
-  try { profile = JSON.parse(localStorage.getItem(profileKey)); } catch {}
+  try { profile = JSON.parse(fitcoreState.getItem(profileKey)); } catch {}
   if (!profile || !Object.keys(profile).length) return '';
   const parts = [];
   if (profile.nickname || profile.name) parts.push(`Name: ${profile.nickname || profile.name}`);
@@ -671,7 +672,7 @@ async function sendMessage(){
   const userTime=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   addMsg(text,'user');chatLog.push({role:'user',content:text,time:userTime});saveChatLog();updateMetrics();addTyping();
   try{
-    const res=await fetch(`${BACKEND}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,user_id:getUserId(),page:'chat',history:chatLog.slice(-24).map(m=>({role:m.role,content:m.content}))})});
+    const res=await fitcoreFetch(`${BACKEND}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,user_id:getUserId(),page:'chat',history:chatLog.slice(-24).map(m=>({role:m.role,content:m.content}))})});
     if(!res.ok)throw new Error();const data=await res.json();removeTyping();
     const botTime=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
     addMsg(data.reply,'bot');chatLog.push({role:'assistant',content:data.reply,time:botTime});saveChatLog();updateMetrics();
@@ -694,7 +695,7 @@ function showToast(msg,type=''){const ex=document.querySelector('.toast');if(ex)
 // ─────────────────────────────────────────────
 (async function init(){
   const ok=await initAuth();if(!ok)return;
-  if(!localStorage.getItem(FIRST_DAY_KEY))localStorage.setItem(FIRST_DAY_KEY,Date.now().toString());
+  if(!fitcoreState.getItem(FIRST_DAY_KEY))fitcoreState.setItem(FIRST_DAY_KEY,Date.now().toString());
 
   // Update streak (must happen before renderProfileBtn so sidebar stat is correct)
   updateStreak();
@@ -705,7 +706,7 @@ function showToast(msg,type=''){const ex=document.querySelector('.toast');if(ex)
   if(hadHistory)showMessages();
   else{
     const a=_currentUser||getLocalAuth();
-    const profile = (() => { try { return JSON.parse(localStorage.getItem('fitcore_profile_' + (a?.uid||''))); } catch { return null; } })();
+    const profile = (() => { try { return JSON.parse(fitcoreState.getItem('fitcore_profile_' + (a?.uid||''))); } catch { return null; } })();
     const callName = profile?.nickname || a?.name?.split(' ')[0] || 'Champ';
     const greetEl = document.getElementById('greetName');
     if (greetEl) greetEl.textContent = callName.toUpperCase();
@@ -717,11 +718,6 @@ function showToast(msg,type=''){const ex=document.querySelector('.toast');if(ex)
   checkProfileComplete();
   document.getElementById('userInput').focus();
 
-  // Sync user to backend
-  const a=_currentUser||getLocalAuth();
-  if(a&&a.uid){
-    fetch(`${BACKEND}/user/sync`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:a.uid,name:a.name,email:a.email,picture:a.picture,provider:a.provider||'email'})}).catch(()=>{});
-  }
 })();
 </script>
 </body>

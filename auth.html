@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
+<script src="page-entry.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FITCORE.AI — Sign In</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <style>
 :root {
@@ -435,8 +436,8 @@ body{
           </button>
         </div>
       </div>
-      <div class="forgot-link"><a href="#" onclick="showForgotPassword()">Forgot password?</a></div>
-      <div class="form-error" id="loginError"></div>
+      <div class="forgot-link"><a href="#" onclick="showForgotPassword(); return false">Forgot password?</a></div>
+      <div class="form-error" role="alert" id="loginError"></div>
       <button class="submit-btn" id="loginBtn" onclick="doLogin()">
         <div class="spinner" id="loginSpinner"></div>
         <span id="loginBtnText">Sign In →</span>
@@ -473,13 +474,26 @@ body{
           <div class="ps-label" id="psLabel"></div>
         </div>
       </div>
-      <div class="form-error" id="regError"></div>
+      <div class="form-error" role="alert" id="regError"></div>
       <button class="submit-btn lime" id="regBtn" onclick="doRegister()">
         <div class="spinner" id="regSpinner"></div>
         <span id="regBtnText">Create Account →</span>
       </button>
       <p class="terms-text">By creating an account, you agree to our <a href="#">Terms</a> and <a href="#">Privacy Policy</a>.</p>
     </div>
+
+    <form class="form-panel" id="panelRecovery" onsubmit="changePassword(event)">
+      <div class="field-group">
+        <label class="field-label" for="newPassword">New password</label>
+        <input type="password" id="newPassword" class="field-input" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="confirmNewPassword">Confirm new password</label>
+        <input type="password" id="confirmNewPassword" class="field-input" required minlength="8" autocomplete="new-password">
+      </div>
+      <div class="form-error" role="alert" id="recoveryError"></div>
+      <button type="submit" class="submit-btn" id="changePasswordBtn">Save new password</button>
+    </form>
 
     <!-- SUCCESS STATE -->
     <div class="success-panel" id="successPanel">
@@ -488,7 +502,7 @@ body{
       </div>
       <div class="success-title" id="successTitle">You're in! 🎉</div>
       <div class="success-sub" id="successSub">Welcome to FITCORE.AI. Your fitness journey starts now.</div>
-      <button class="go-app-btn" id="goAppBtn" onclick="goToApp()">Go to Dashboard →</button>
+      <button class="go-app-btn" id="goAppBtn" onclick="switchTab('login')">Back to sign in</button>
     </div>
 
     <div class="bottom-hint" id="bottomHint">
@@ -498,14 +512,21 @@ body{
 </div>
 
 <script>
-//const BACKEND = 'https://fitcore-backend-ib8k.onrender.com';
-
 // Check for profile setup param (coming from "Edit Profile" link)
-const IS_SETUP = new URLSearchParams(window.location.search).get('setup') === '1';
+const authParams = new URLSearchParams(window.location.search);
+const IS_SETUP = authParams.get('setup') === '1';
+
+function enterApp() {
+  const destination = IS_SETUP ? 'profile-setup.html' : window.parent.fitcoreDestination?.() || 'index.html';
+  window.location.replace(destination);
+}
 
 // ── TAB SWITCHING ────────────────────────────
 function switchTab(tab) {
   const isLogin = tab === 'login';
+  showAccountControls(true);
+  document.getElementById('panelRecovery').classList.remove('active');
+  document.getElementById('successPanel').style.display = 'none';
   document.getElementById('tabLogin').classList.toggle('active', isLogin);
   document.getElementById('tabRegister').classList.toggle('active', !isLogin);
   document.getElementById('panelLogin').classList.toggle('active', isLogin);
@@ -561,7 +582,7 @@ function showError(id, msg) {
   el.style.display = 'block';
 }
 function clearErrors() {
-  ['loginError','regError'].forEach(id => {
+  ['loginError','regError','recoveryError'].forEach(id => {
     const el = document.getElementById(id);
     if (el) { el.textContent = ''; el.style.display = 'none'; }
   });
@@ -576,152 +597,164 @@ function setLoading(btnId, spinnerId, textId, loading, text) {
   if (text) tx.textContent = text;
 }
 
-// ── GOOGLE AUTH ──────────────────────────────
+function showAccountControls(visible) {
+  for (const selector of ['.tab-row', '.google-btn', '.divider-row', '#bottomHint']) {
+    document.querySelector(selector).style.display = visible ? '' : 'none';
+  }
+  document.getElementById('authHeading').style.display = '';
+  document.getElementById('authSubtext').style.display = '';
+}
+
+function showMessage(title, detail) {
+  clearErrors();
+  showAccountControls(false);
+  for (const id of ['panelLogin', 'panelRegister', 'panelRecovery']) {
+    document.getElementById(id).classList.remove('active');
+  }
+  document.getElementById('authHeading').style.display = 'none';
+  document.getElementById('authSubtext').style.display = 'none';
+  document.getElementById('successTitle').textContent = title;
+  document.getElementById('successSub').textContent = detail;
+  document.getElementById('successPanel').style.display = 'flex';
+  document.getElementById('goAppBtn').focus();
+}
+
 async function handleGoogle() {
+  clearErrors();
+  const button = document.querySelector('.google-btn');
+  if (button.disabled) return;
+  button.disabled = true;
   try {
     await supabaseGoogleLogin();
-  } catch(e) {
-    alert('Google sign-in requires Supabase configuration. Please use email/password.');
+  } catch (error) {
+    const register = document.getElementById('panelRegister').classList.contains('active');
+    showError(register ? 'regError' : 'loginError', error.message || 'Google sign-in failed.');
+  } finally {
+    button.disabled = false;
   }
 }
 
-// ── EMAIL LOGIN ──────────────────────────────
 async function doLogin() {
+  if (document.getElementById('loginBtn').disabled) return;
   clearErrors();
-  const email = (document.getElementById('loginEmail').value || '').trim();
-  const pass  = (document.getElementById('loginPass').value || '').trim();
-  if (!email || !pass) { showError('loginError', 'Please enter your email and password.'); return; }
+  const email = document.getElementById('loginEmail').value.trim();
+  const password = document.getElementById('loginPass').value;
+  if (!email || !password) {
+    showError('loginError', 'Enter your email and password.');
+    return;
+  }
   setLoading('loginBtn', 'loginSpinner', 'loginBtnText', true);
   try {
-    let auth = null;
-    try {
-      const data = await supabaseLogin(email, pass);
-      if (data.user) {
-        const u = data.user; const meta = u.user_metadata || {};
-        auth = { uid:u.id, name:meta.full_name||meta.name||email.split('@')[0], email:u.email, picture:meta.avatar_url||null, mode:'email', provider:'email' };
-      }
-    } catch (supaErr) {
-      const res  = await fetch(`${BACKEND}/auth/login`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({email,password:pass}) });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Login failed');
-      auth = { uid:data.uid, name:data.name, email:data.email, mode:'email', provider:'email' };
-    }
-    if (!auth) throw new Error('Authentication failed');
-    setLocalAuth(auth);
-    showSuccess(`Welcome back, ${auth.name}! 💪`, "Ready to crush today's workout?", false);
-  } catch(e) {
-    setLoading('loginBtn', 'loginSpinner', 'loginBtnText', false, 'Sign In →');
-    showError('loginError', e.message || 'Invalid email or password. Please try again.');
+    const { session } = await supabaseLogin(email, password);
+    if (!session?.user?.id) throw new Error('Sign-in did not start a session. Try again.');
+    enterApp();
+  } catch (error) {
+    showError('loginError', error.message || 'Sign-in failed. Try again.');
+  } finally {
+    setLoading('loginBtn', 'loginSpinner', 'loginBtnText', false);
   }
 }
 
-// ── EMAIL REGISTER ───────────────────────────
 async function doRegister() {
+  if (document.getElementById('regBtn').disabled) return;
   clearErrors();
-  const name  = (document.getElementById('regName').value || '').trim();
-  const email = (document.getElementById('regEmail').value || '').trim();
-  const pass  = (document.getElementById('regPass').value || '').trim();
-  if (!name)          { showError('regError', 'Please enter your name.'); return; }
-  if (!email)         { showError('regError', 'Please enter your email address.'); return; }
-  if (pass.length < 6){ showError('regError', 'Password must be at least 6 characters.'); return; }
+  const name = document.getElementById('regName').value.trim();
+  const email = document.getElementById('regEmail').value.trim();
+  const password = document.getElementById('regPass').value;
+  if (!name || !email || password.length < 8) {
+    showError('regError', 'Enter your name, email, and a password of at least 8 characters.');
+    return;
+  }
   setLoading('regBtn', 'regSpinner', 'regBtnText', true);
   try {
-    let auth = null;
-    try {
-      const data = await supabaseRegister(email, pass, name);
-      if (data.user) {
-        auth = { uid:data.user.id, name, email:data.user.email, picture:null, mode:'email', provider:'email' };
-        if (!data.session) {
-          showSuccess('Check your email! 📧', `We sent a confirmation link to ${email}. Click it, then sign in.`, false);
-          return;
-        }
-      }
-    } catch (supaErr) {
-      const uid = 'e_' + btoa(email.toLowerCase()).replace(/[^a-z0-9]/gi,'').slice(0,20);
-      const res  = await fetch(`${BACKEND}/auth/register`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({email,password:pass,name,uid}) });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Registration failed');
-      auth = { uid:data.uid||uid, name:data.name||name, email:data.email||email, mode:'email', provider:'email' };
+    const { user, session } = await supabaseRegister(email, password, name);
+    if (!user) throw new Error('Registration failed. Try again.');
+    if (session?.user?.id) {
+      window.location.replace('profile-setup.html');
+      return;
     }
-    if (!auth) throw new Error('Registration failed');
-    setLocalAuth(auth);
-    await saveUserToSupabase(auth).catch(() => {});
-    // New user → redirect to profile setup
-    showSuccess(`Welcome, ${auth.name}! 🎉`, "Let's set up your profile so FITCORE.AI can personalise your plan.", true);
-  } catch(e) {
-    setLoading('regBtn', 'regSpinner', 'regBtnText', false, 'Create Account →');
-    showError('regError', e.message || 'Registration failed. Please try again.');
+    document.getElementById('regPass').value = '';
+    document.getElementById('loginEmail').value = email;
+    showMessage('Check your email', 'If confirmation is required, open the link in your email to finish creating your account. If you already have an account, sign in.');
+  } catch (error) {
+    showError('regError', error.message || 'Registration failed. Try again.');
+  } finally {
+    setLoading('regBtn', 'regSpinner', 'regBtnText', false);
   }
 }
 
-// ── FORGOT PASSWORD ──────────────────────────
+let sendingResetEmail = false;
 async function showForgotPassword() {
-  const email = document.getElementById('loginEmail').value.trim();
-  const input = email || prompt('Enter your email address:');
-  if (!input) return;
+  if (sendingResetEmail) return;
+  clearErrors();
+  const field = document.getElementById('loginEmail');
+  const email = field.value.trim();
+  if (!email || !field.checkValidity()) {
+    showError('loginError', 'Enter your email address above to request a password reset.');
+    field.focus();
+    return;
+  }
+  sendingResetEmail = true;
   try {
-    const sb = getSupabase();
-    await sb.auth.resetPasswordForEmail(input, { redirectTo: window.location.origin + '/auth.html' });
-    alert(`✅ Password reset link sent to ${input}. Check your inbox!`);
-  } catch(e) {
-    alert('Could not send reset email. Please check your Supabase configuration.');
+    await supabaseRequestRecovery(email);
+    showMessage('Check your email', 'If an account uses this address, you will receive a link to set a new password.');
+  } catch (error) {
+    showError('loginError', error.message || 'Could not send the reset email. Try again.');
+  } finally {
+    sendingResetEmail = false;
   }
 }
 
-// ── SUCCESS STATE ────────────────────────────
-// isNewUser: true → redirect to profile setup; false → go to app
-function showSuccess(title, sub, isNewUser) {
+function showRecoveryForm() {
+  showAccountControls(false);
+  document.getElementById('successPanel').style.display = 'none';
   document.getElementById('panelLogin').classList.remove('active');
   document.getElementById('panelRegister').classList.remove('active');
-  const panel = document.getElementById('successPanel');
-  panel.style.display = 'flex';
-  document.getElementById('successTitle').textContent = title;
-  document.getElementById('successSub').textContent   = sub;
-  document.getElementById('bottomHint').style.display = 'none';
-  const btn = document.getElementById('goAppBtn');
-  if (isNewUser) {
-    btn.textContent = 'Set Up My Profile →';
-    btn.onclick = () => { window.location.href = 'profile-setup.html'; };
-    setTimeout(() => { window.location.href = 'profile-setup.html'; }, 3000);
-  } else {
-    btn.textContent = 'Go to Dashboard →';
-    btn.onclick = () => { window.location.href = 'index.html'; };
-    setTimeout(() => { window.location.href = 'index.html'; }, 2500);
-  }
+  document.getElementById('panelRecovery').classList.add('active');
+  document.getElementById('authHeading').textContent = 'Set a new password';
+  document.getElementById('authSubtext').textContent = 'Choose a password for your FITCORE.AI account.';
+  document.getElementById('newPassword').focus();
 }
 
-function goToApp() {
-  window.location.href = 'index.html';
-}
-
-// ── INIT ─────────────────────────────────────
-(async function init() {
-  // If ?setup=1, show register tab by default
-  if (IS_SETUP) {
-    const a = getLocalAuth();
-    if (a && a.uid) {
-      // Already logged in, just push to profile setup
-      window.location.href = 'profile-setup.html';
-      return;
-    }
+async function changePassword(event) {
+  event.preventDefault();
+  const button = document.getElementById('changePasswordBtn');
+  if (button.disabled) return;
+  clearErrors();
+  const password = document.getElementById('newPassword').value;
+  if (password.length < 8 || password !== document.getElementById('confirmNewPassword').value) {
+    showError('recoveryError', 'Enter the same password of at least 8 characters in both fields.');
+    return;
   }
-
-  // Handle Supabase OAuth redirect
+  button.disabled = true;
   try {
-    const auth = await handleSupabaseSession();
-    if (auth && auth.uid) {
-      window.location.href = 'index.html';
-      return;
-    }
-  } catch(e) {
-    const local = getLocalAuth();
-    if (local && local.uid) {
-      window.location.href = 'index.html';
-      return;
-    }
+    await supabaseUpdatePassword(password);
+    document.getElementById('panelRecovery').reset();
+    window.location.replace('index.html');
+  } catch (error) {
+    showError('recoveryError', error.message || 'Could not update your password. Please try again.');
+  } finally {
+    button.disabled = false;
   }
+}
 
-  document.getElementById('loginEmail').focus();
+(async function init() {
+  try {
+    const account = await handleSupabaseSession();
+    const recoverySession = isPasswordRecovery();
+    if (recoverySession || authParams.get('recovery') === '1') {
+      if (recoverySession && account?.uid) showRecoveryForm();
+      else showError('loginError', 'This reset link has expired. Request a new link using Forgot password.');
+      return;
+    }
+    if (account?.uid) {
+      enterApp();
+      return;
+    }
+    document.getElementById('loginEmail').focus();
+  } catch (error) {
+    showError('loginError', 'Sign-in is unavailable. Check your connection and reload this page.');
+  }
 })();
 </script>
 </body>

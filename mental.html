@@ -2,10 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
+<style>html:not([data-fitcore-access]) { visibility: hidden; }</style>
+<script src="page-entry.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FITCORE.AI — Mental Wellness</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <style>
 :root {
@@ -496,7 +498,6 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 // ─────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────
-//const BACKEND    = 'https://fitcore-backend-ib8k.onrender.com';
 const CHAT_KEY   = 'fitcore_mental_chat_v2';
 const MOOD_KEY   = 'fitcore_mood_log_v1';
 const JOURNAL_KEY= 'fitcore_journal_v1';
@@ -552,8 +553,8 @@ const MOODS=[
   {emoji:'😰',label:'Rough',score:1}
 ];
 let selectedMood=null;
-function getMoodLog(){try{return JSON.parse(localStorage.getItem(MOOD_KEY)||'[]');}catch{return[];}}
-function saveMoodLog(log){localStorage.setItem(MOOD_KEY,JSON.stringify(log.slice(-90)));}
+function getMoodLog(){try{return JSON.parse(fitcoreState.getItem(MOOD_KEY)||'[]');}catch{return[];}}
+function saveMoodLog(log){fitcoreState.setItem(MOOD_KEY,JSON.stringify(log.slice(-90)));}
 
 function renderMoodGrid(){
   const grid=document.getElementById('moodGrid');const log=getMoodLog();
@@ -653,8 +654,8 @@ function tickBreath(){
 // JOURNAL
 // ─────────────────────────────────────────────
 const J_PROMPTS=['What made you smile today, even briefly?','What is one thing you are grateful for right now?','Describe the last time you felt truly calm. What was around you?','What is one thing you could let go of today?','What does your body need most right now — rest, movement, or nourishment?','What is a challenge you have overcome recently that you have not acknowledged?','Write about a moment this week when you felt proud of yourself.','What is one kind thing you could do for yourself this week?','If your stress had a shape and colour, what would it look like?','What would you tell a friend going through exactly what you are going through?'];
-function getJournalLog(){try{return JSON.parse(localStorage.getItem(JOURNAL_KEY)||'[]');}catch{return[];}}
-function saveJournalLog(l){localStorage.setItem(JOURNAL_KEY,JSON.stringify(l.slice(-60)));}
+function getJournalLog(){try{return JSON.parse(fitcoreState.getItem(JOURNAL_KEY)||'[]');}catch{return[];}}
+function saveJournalLog(l){fitcoreState.setItem(JOURNAL_KEY,JSON.stringify(l.slice(-60)));}
 function saveJournal(){
   const text=(document.getElementById('journalInput').value||'').trim();if(!text){showToast('Write something first!','error');return;}
   const log=getJournalLog();const te=getMoodLog().find(e=>e.date===todayStr());
@@ -729,8 +730,8 @@ function parseMarkdown(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').re
 // CHAT STATE
 // ─────────────────────────────────────────────
 let chatLog=[];let hasMessages=false;
-function saveChatLog(){try{localStorage.setItem(CHAT_KEY,JSON.stringify(chatLog.slice(-120)));}catch{}}
-function loadChatLog(){try{const raw=localStorage.getItem(CHAT_KEY);if(!raw)return false;const saved=JSON.parse(raw);if(!Array.isArray(saved)||!saved.length)return false;chatLog=saved;saved.forEach(m=>renderMsg(m.content,m.role==='assistant'?'bot':'user',m.time,false));return true;}catch{return false;}}
+function saveChatLog(){try{fitcoreState.setItem(CHAT_KEY,JSON.stringify(chatLog.slice(-120)));}catch{}}
+function loadChatLog(){try{const raw=fitcoreState.getItem(CHAT_KEY);if(!raw)return false;const saved=JSON.parse(raw);if(!Array.isArray(saved)||!saved.length)return false;chatLog=saved;saved.forEach(m=>renderMsg(m.content,m.role==='assistant'?'bot':'user',m.time,false));return true;}catch{return false;}}
 function showMessages(){if(hasMessages)return;hasMessages=true;document.getElementById('emptyState').style.display='none';document.getElementById('messages').style.display='flex';document.getElementById('quickPrompts').style.display='flex';}
 function clearChat(){if(!confirm('Clear wellness chat history?'))return;document.getElementById('messages').innerHTML='';document.getElementById('messages').style.display='none';document.getElementById('quickPrompts').style.display='none';document.getElementById('emptyState').style.display='flex';hasMessages=false;chatLog=[];saveChatLog();}
 
@@ -771,7 +772,7 @@ async function sendMessage(){
   const ctx=`[MENTAL WELLNESS — ${activeMode.label.toUpperCase()} MODE]\n${text}`;
 
   try{
-    const res=await fetch(`${BACKEND}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:ctx,user_id:getUserId(),system_override:sysOverride,history:chatLog.slice(-20).map(m=>({role:m.role,content:m.content}))})});
+    const res=await fitcoreFetch(`${BACKEND}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:ctx,user_id:getUserId(),system_override:sysOverride,history:chatLog.slice(-20).map(m=>({role:m.role,content:m.content}))})});
     if(!res.ok)throw new Error();const data=await res.json();removeTyping();
     const botTime=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
     renderMsg(data.reply,'bot',botTime,true);chatLog.push({role:'assistant',content:data.reply,time:botTime});saveChatLog();
