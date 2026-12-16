@@ -155,15 +155,6 @@ def get_profile(user_id: str) -> dict:
         pass
     return {}
 
-def save_profile(user_id: str, profile: dict):
-    try:
-        sb().table("user_profile").upsert({
-            "user_id":      user_id,
-            "profile_data": profile,
-        }, on_conflict="user_id").execute()
-    except Exception as e:
-        log.warning("save_profile error: %s", e)
-
 def build_profile_context(user_id: str) -> str:
     """Build a concise profile string to inject into the system prompt."""
     p = get_profile(user_id)
@@ -303,12 +294,18 @@ def user_sync():
 # ══════════════════════════════════════════════════════════════
 @app.route("/profile/save", methods=["POST"])
 def profile_save():
-    data    = req_json()
-    user_id = g.user_id
-    profile = data.get("profile", {})
-    save_profile(user_id, profile)
-    log.info("Profile saved: %s — goal=%s level=%s",
-             user_id[:12], profile.get("goal"), profile.get("fitness_level"))
+    data = req_json()
+    profile = data.get("profile") if isinstance(data, dict) else None
+    if not isinstance(profile, dict):
+        return jsonify({"error": "Send a profile object."}), 400
+    try:
+        sb().table("user_profile").upsert({
+            "user_id": g.user_id,
+            "profile_data": profile,
+        }, on_conflict="user_id").execute()
+    except (APIError, httpx.HTTPError):
+        log.warning("Could not save the signed-in member's profile")
+        return jsonify({"error": "Could not save your profile. Please try again."}), 503
     return jsonify({"status": "saved"})
 
 @app.route("/profile/load", methods=["GET"])
