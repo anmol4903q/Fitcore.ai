@@ -980,6 +980,7 @@ async function finishSetup() {
   document.getElementById('generatingScreen').style.display = 'block';
 
   const userId = _auth?.uid || getUserId();
+  let profileSaved = false;
 
   try {
     // ── STEP 1: Save profile ───────────────────────────────
@@ -987,11 +988,13 @@ async function finishSetup() {
 
     const profilePayload = { ...profile, name: _auth?.name || profile.nickname };
     // Save to backend
-    await fitcoreFetch(`${BACKEND}/profile/save`, {
+    const saved = await fitcoreFetch(`${BACKEND}/profile/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ user_id: userId, profile: profilePayload })
     });
+    if (!saved.ok) throw new Error('Could not save your profile.');
+    profileSaved = true;
     // Update the account-scoped screen state
     fitcoreState.setItem('fitcore_profile_' + userId, JSON.stringify(profilePayload));
 
@@ -1059,16 +1062,18 @@ async function finishSetup() {
     showDoneScreen(planText, parsed);
 
   } catch (err) {
-    // Backend/AI failed — still save profile and go to dashboard
-    console.warn('Plan generation failed:', err.message);
+    console.warn('Profile setup could not finish:', err.message);
     document.getElementById('generatingScreen').style.display = 'none';
     document.getElementById('progressWrap').style.display = 'block';
     document.getElementById('step6').style.display = 'block';
     btn.disabled = false;
     document.getElementById('finishSpinner').style.display = 'none';
     document.getElementById('finishBtnText').style.display = 'block';
-    showToast('Profile saved! Plan generation failed — try again from the chat page.', 'error');
-    // Still redirect after 3s
+    if (!profileSaved) {
+      showToast('Fitcore could not confirm your save. Your details are still here. Please try again.', 'error');
+      return;
+    }
+    showToast('Your profile was saved. You can try building your plan again from chat.', 'error');
     setTimeout(() => { window.location.href = 'index.html'; }, 3000);
   }
 }

@@ -76,6 +76,24 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(len(self.databases), 2)
         self.assertIsNot(self.databases[0][2], self.databases[1][2])
 
+    def test_profile_save_reports_storage_failure_and_allows_retry(self):
+        database = Mock()
+        write = database.table.return_value.upsert
+        write.return_value.execute.side_effect = [httpx.ConnectError("database unavailable"), None]
+        headers = {"Authorization": "Bearer synthetic"}
+        profile = {"nickname": "Member"}
+        with patch.object(service, "SyncPostgrestClient", return_value=database):
+            for status in (503, 200):
+                response = self.client.post("/profile/save", json={"profile": profile}, headers=headers)
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.get_json().get("status") == "saved", status == 200)
+        write.assert_called_with({"user_id": self.user_id, "profile_data": profile}, on_conflict="user_id")
+
+    def test_missing_profile_cannot_overwrite_saved_data(self):
+        response = self.client.post("/profile/save", json={}, headers={"Authorization": "Bearer synthetic"})
+        self.assertEqual(response.status_code, 400)
+        self.databases[-1][2].table.assert_not_called()
+
     def test_profile_query_is_scoped_to_verified_identity(self):
         scoped_db = Mock()
         query = scoped_db.table.return_value.select.return_value.eq
