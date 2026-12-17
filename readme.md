@@ -74,7 +74,7 @@ python app.py
 
 In a second terminal, run `python -m http.server 5500 --bind 127.0.0.1` in the repository directory. Set `backendUrl` in your local copy of `public-config.json` to `http://127.0.0.1:5000` and open `http://127.0.0.1:5500/app.html`. Serve only this repository’s public files when hosting the frontend.
 
-The app keeps the login session in tab memory as you move between screens. Refreshing or closing the tab requires signing in again. Each user’s screen state is saved under their verified account. Older, unlabelled browser records are excluded because the app cannot establish who owns them.
+Fitcore shares the Supabase sign-in session across tabs in the same browser profile. Refreshing the page verifies the session again and loads the member’s saved records from the cloud. Signing out clears the session across these tabs. Browsers that block site storage keep the login in memory for the current page. Older, unlabelled browser records are excluded because the app cannot establish who owns them.
 
 Run the backend session tests with `python -m unittest discover -s tests`.
 

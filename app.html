@@ -14,7 +14,7 @@
     button { font: inherit; cursor: pointer; }
   </style>
   <script>window.FitcoreShell = true;</script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
   <script src="account-state.js"></script>
 </head>
 <body>
@@ -66,8 +66,8 @@
         if (!response.ok) throw new Error('Fitcore could not load its sign-in settings. Please try again.');
         window.FITCORE_CONFIG = {...await response.json(), ...window.FITCORE_CONFIG};
         await import('./supabase-config.js');
-        FitcoreAuth.onSessionEnd(() => {
-          destination = 'index.html';
+        FitcoreAuth.onSessionEnd(hadAccount => {
+          if (hadAccount) destination = 'index.html';
           saveAlert.hidden = true;
           mount('auth.html');
         });

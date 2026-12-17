@@ -24,25 +24,36 @@ function browserStorage() {
   };
 }
 
-function shell() {
+function shell(shared = browserStorage()) {
   const requests = [];
   const client = { session: null };
+  const listeners = {};
   let announce;
   const auth = {
     onAuthStateChange(fn) {
       announce = fn;
       return { data: { subscription: { unsubscribe() { announce = undefined; } } } };
     },
-    async getSession() { return { data: { session: client.session } }; },
+    async getSession() {
+      const { persistSession, storage, storageKey } = client.options;
+      if (persistSession) client.session = JSON.parse(storage.getItem(storageKey));
+      return { data: { session: client.session } };
+    },
     async getUser() { return { data: { user: client.session?.user } }; },
     async stopAutoRefresh() {},
-    async signOut() { client.session = null; return {}; },
+    async signOut() {
+      if (client.options.persistSession) client.options.storage.removeItem(client.options.storageKey);
+      client.session = null;
+      announce('SIGNED_OUT', null);
+      return {};
+    },
   };
   const win = {
     FitcoreShell: true,
     FITCORE_CONFIG: { supabaseUrl: 'https://project.supabase.co', supabaseAnonKey: 'public-test-key', backendUrl: backend },
     location: new URL('https://fitcore.example.test/app.html'),
-    localStorage: browserStorage(), sessionStorage: browserStorage(),
+    localStorage: shared, sessionStorage: browserStorage(),
+    addEventListener(type, fn) { listeners[type] = fn; },
     FitcoreStorage: { async open() {}, async flush() {}, clear() {}, forPage() { return {}; } },
     supabase: { createClient(_url, _key, options) { client.options = options.auth; return { auth }; } },
     async fetch(request, init) {
@@ -54,7 +65,14 @@ function shell() {
   load(win);
   function select(uid) {
     win.getSupabase();
-    client.session = { access_token: 'synthetic-' + uid, user: { id: uid, email: uid + '@example.test' } };
+    client.session = {
+      access_token: 'synthetic-' + uid, refresh_token: 'renew-' + uid,
+      expires_at: Math.floor(Date.now() / 1000) + 3600, provider_token: 'provider-secret',
+      user: { id: uid, email: uid + '@example.test', user_metadata: { full_name: 'Member' } }
+    };
+    if (client.options.persistSession) {
+      client.options.storage.setItem(client.options.storageKey, JSON.stringify(client.session));
+    }
     announce('SIGNED_IN', client.session);
     return win.handleSupabaseSession();
   }
@@ -63,7 +81,7 @@ function shell() {
     load(frame);
     return frame;
   }
-  return { win, auth, client, requests, select, page };
+  return { win, auth, client, requests, select, page, listeners };
 }
 
 test('a cached login or an unverified SDK session cannot open private requests', async () => {
@@ -78,15 +96,72 @@ test('a cached login or an unverified SDK session cannot open private requests',
   assert.deepEqual(requests, []);
 });
 
-test('sign-in uses memory and leaves existing feature records and other apps alone', async () => {
+test('refresh and new tabs verify the same account, leaving fitness records in the cloud', async () => {
   const { win, client, select } = shell();
   await select('alice');
+  assert.equal(client.options.persistSession, true);
+  const saved = JSON.parse(win.localStorage.getItem(client.options.storageKey));
+  assert.deepEqual(saved.user, {id: 'alice'});
+  assert.equal(saved.provider_token, undefined);
+  const tab = shell(win.localStorage);
+  assert.equal(tab.win.getLocalAuth(), null);
+  assert.equal((await tab.win.handleSupabaseSession()).uid, 'alice');
+  assert.equal(tab.requests[0].token, 'Bearer synthetic-alice');
+  const stale = tab.page();
   await win.supabaseSignOut();
-  assert.equal(client.options.persistSession, false);
+  tab.listeners.storage({ key: client.options.storageKey });
+  assert.equal(tab.win.getLocalAuth(), null);
+  await assert.rejects(stale.fitcoreFetch(privateUrl));
+  assert.equal(await shell(win.localStorage).win.handleSupabaseSession(), null);
   for (const store of [win.localStorage, win.sessionStorage]) {
-    assert.deepEqual(store.accesses, []);
     assert.deepEqual([...store.records.keys()], ['sb-other-auth-token', 'fitcore_journal_v1']);
   }
+  assert.equal(win.getLocalAuth(), null);
+});
+
+test('an open tab reacts to another tab signing in or changing accounts', async () => {
+  const first = shell();
+  const other = shell(first.win.localStorage);
+  assert.equal(await other.win.handleSupabaseSession(), null);
+  const changes = [];
+  other.win.FitcoreAuth.onSessionEnd(hadAccount => changes.push(hadAccount));
+  await first.select('alice');
+  const event = {key: first.client.options.storageKey};
+  other.listeners.storage(event);
+  assert.deepEqual(changes, [false]);
+  assert.equal((await other.win.handleSupabaseSession()).uid, 'alice');
+  const previousPage = other.page();
+  other.listeners.storage(event);
+  assert.deepEqual(changes, [false]);
+  await first.select('bob');
+  other.listeners.storage(event);
+  assert.deepEqual(changes, [false, true]);
+  assert.equal(previousPage.getLocalAuth(), null);
+  assert.equal((await other.win.handleSupabaseSession()).uid, 'bob');
+  await assert.rejects(previousPage.fitcoreFetch(privateUrl));
+});
+
+test('invalid credentials are cleared while temporary verification failures can be retried', async () => {
+  const first = shell();
+  await first.select('alice');
+  for (const status of [503, 401]) {
+    const other = shell(first.win.localStorage);
+    other.auth.getUser = async () => ({error: Object.assign(Error('Verification failed'), {status})});
+    if (status === 503) await assert.rejects(other.win.handleSupabaseSession(), /Verification failed/);
+    else assert.equal(await other.win.handleSupabaseSession(), null);
+    assert.equal(other.win.getLocalAuth(), null);
+    assert.equal(first.win.localStorage.records.has(first.client.options.storageKey), status === 503);
+    assert.deepEqual(other.requests, []);
+  }
+});
+
+test('a blocked storage area still allows in-memory login and sign-out', async () => {
+  const storage = browserStorage();
+  storage.setItem = () => { throw Error('Blocked'); };
+  const {win, client, select} = shell(storage);
+  assert.equal((await select('alice')).uid, 'alice');
+  assert.equal(client.options.persistSession, false);
+  await win.supabaseSignOut();
   assert.equal(win.getLocalAuth(), null);
 });
 

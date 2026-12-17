@@ -1,4 +1,4 @@
-// app.html owns the only auth client. Its same-origin pages share that client.
+// Each app shell owns one client. Its embedded screens share the verified account.
 (() => {
   'use strict';
 
@@ -58,6 +58,7 @@
 
   // Retire old login markers without touching feature records saved by older versions.
   const projectRef = new URL(projectUrl).hostname.split('.')[0];
+  const sessionKey = 'fitcore-' + projectRef + '-session-v2';
   const tokenKey = 'sb-' + projectRef + '-auth-token';
   const legacyAuthKeys = ['fitcore_auth_v3', 'fitcore_session_v1', 'fitcore_user_id',
     tokenKey, tokenKey + '-code-verifier', tokenKey + '-user'];
@@ -68,24 +69,95 @@
     } catch { /* Browser storage can be disabled altogether. */ }
   }
 
+  // Keep just the credentials and their owner between tabs. Supabase's default
+  // serialized session also contains profile metadata and OAuth provider tokens.
+  function sharedStorage() {
+    try {
+      const storage = window.localStorage;
+      storage.setItem(sessionKey + '-probe', '1');
+      storage.removeItem(sessionKey + '-probe');
+      return {
+        getItem(key) {
+          if (key !== sessionKey) return null;
+          const value = storage.getItem(key);
+          if (!value) return null;
+          try {
+            const session = JSON.parse(value);
+            if (session?.user?.id && session.access_token && session.refresh_token &&
+                Number.isFinite(session.expires_at)) return value;
+          } catch { /* Discard an unreadable session. */ }
+          storage.removeItem(key);
+          return null;
+        },
+        setItem(key, value) {
+          if (key !== sessionKey) return;
+          const session = JSON.parse(value);
+          const { access_token, refresh_token, expires_at, expires_in, token_type, user } = session;
+          storage.setItem(key, JSON.stringify({
+            access_token, refresh_token, expires_at, expires_in, token_type, user: { id: user.id }
+          }));
+        },
+        removeItem(key) {
+          storage.removeItem(key);
+        },
+      };
+    } catch {
+      return null;
+    }
+  }
+  const storage = sharedStorage();
+
+  function storedOwner() {
+    if (!storage) return null;
+    try {
+      const session = JSON.parse(storage.getItem(sessionKey));
+      return session?.access_token && session.refresh_token && session.user?.id || null;
+    } catch {
+      return null;
+    }
+  }
+
   function clearAccount(notify) {
+    const hadAccount = Boolean(identity || verifiedUid || opening);
     generation++;
     identity = null;
     verifiedUid = null;
     opening = null;
     recovery = false;
     window.FitcoreStorage.clear();
-    if (notify) ended.forEach(handler => handler());
+    if (notify) ended.forEach(handler => handler(hadAccount));
   }
+
+  // Storage events arrive only in other documents. Reopen their sign-in screen
+  // to verify the new session and load its cloud data before showing private UI.
+  function syncTabs() {
+    if (recovery || !storage || callback || callbackReady) return;
+    const uid = identity?.uid || verifiedUid || opening?.uid || null;
+    if (storedOwner() !== uid) clearAccount(true);
+  }
+  window.addEventListener('storage', event => {
+    if (event.key === sessionKey || event.key === null) syncTabs();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) syncTabs();
+  });
 
   function getClient() {
     if (client) return client;
     if (!window.supabase?.createClient) throw new Error('Sign-in could not load. Check your connection and retry.');
     client = window.supabase.createClient(projectUrl, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'implicit' }
+      auth: {
+        persistSession: Boolean(storage) && !recovery, storageKey: sessionKey, storage,
+        autoRefreshToken: true, detectSessionInUrl: false, flowType: 'implicit'
+      }
     });
     subscription = client.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT' || (verifiedUid && session?.user && session.user.id !== verifiedUid)) clearAccount(true);
+      if (event === 'SIGNED_OUT' && (identity || opening || verifiedUid)) {
+        if (recovery || !storage || !storedOwner()) clearAccount(true);
+      } else if (verifiedUid && session?.user && session.user.id !== verifiedUid &&
+                 (!storage || recovery || storedOwner() !== verifiedUid)) {
+        clearAccount(true);
+      }
     }).data.subscription;
     return client;
   }
@@ -110,9 +182,9 @@
     callback = null;
     if (value.error) throw new Error(value.error);
     if (!value.access_token || !value.refresh_token) throw new Error('The sign-in link is incomplete. Request a new link.');
+    recovery = value.recovery;
     const { error } = await getClient().auth.setSession({ access_token: value.access_token, refresh_token: value.refresh_token });
     if (error) throw error;
-    recovery = value.recovery;
   }
 
   function checkedBackendRequest(input, init) {
@@ -146,9 +218,17 @@
 
   async function prepareAccount(session, epoch) {
     const { data, error } = await getClient().auth.getUser(session.access_token);
+    if (epoch !== generation) return null;
+    if (error && [400, 401, 403].includes(error.status)) {
+      await signOut();
+      return null;
+    }
     if (error) throw error;
     const user = data.user;
-    if (!user?.id || user.id !== session.user.id || epoch !== generation) throw new Error('Unable to verify this account.');
+    if (!user?.id || user.id !== session.user.id) {
+      await signOut();
+      throw new Error('Unable to verify this account.');
+    }
     const meta = user.user_metadata || {};
     const provider = user.app_metadata?.provider || 'email';
     const snapshot = Object.freeze({
@@ -178,9 +258,10 @@
     }
     const epoch = generation;
     const { data, error } = await getClient().auth.getSession();
+    if (epoch !== generation) return null;
+    if (error && !storedOwner() && [400, 401, 403].includes(error.status)) return null;
     if (error) throw error;
     const session = data.session;
-    if (epoch !== generation) return null;
     if (!session?.access_token) {
       if (verifiedUid) clearAccount(true);
       return null;
@@ -241,10 +322,18 @@
     if (!recovery || !(await ready())) throw new Error('Request a new password reset link.');
     const { error } = await getClient().auth.updateUser({ password });
     if (error) throw error;
-    recovery = false;
-    identity = null;
+    // A reset link is private to its tab until the password change succeeds.
+    const { data: { session } } = await client.auth.getSession();
+    subscription.unsubscribe();
+    client.auth.dispose?.();
+    client = null;
+    clearAccount(false);
     try {
-      await ready();
+      if (!session) throw new Error('Recovery session expired.');
+      const { error } = await getClient().auth.setSession({
+        access_token: session.access_token, refresh_token: session.refresh_token
+      });
+      if (error || !(await ready())) throw new Error('Sign in again.');
     } catch (error) {
       throw new Error('Your password was changed. Sign in again to open your Fitcore account.', { cause: error });
     }
@@ -258,17 +347,17 @@
       if (!window.confirm('Some changes could not be saved. Sign out and discard those changes?')) return;
     }
     if (epoch !== generation) return;
-    const previous = client;
-    subscription?.unsubscribe();
-    subscription = null;
-    client = null;
-    clearAccount(true);
-    if (previous) {
-      try {
-        await previous.auth.stopAutoRefresh();
-        await previous.auth.signOut({ scope: 'local' });
-      } finally {
-        previous.auth.dispose?.();
+    const uid = verifiedUid || opening?.uid;
+    if (uid && storage && !recovery && storedOwner() !== uid) {
+      clearAccount(true);
+      return;
+    }
+    try {
+      await client?.auth.signOut({ scope: 'local' });
+    } finally {
+      if (epoch === generation) {
+        if (!recovery && uid && storedOwner() === uid) storage.removeItem(sessionKey);
+        clearAccount(true);
       }
     }
   }
