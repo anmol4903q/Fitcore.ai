@@ -1,0 +1,56 @@
+import os
+import unittest
+from unittest.mock import patch
+from werkzeug.test import Client
+
+import app
+import preview
+
+
+class PreviewTests(unittest.TestCase):
+    env = {
+        "SUPABASE_URL": preview.PREVIEW_PROJECT,
+        "SUPABASE_ANON_KEY": "sb_publishable_example",
+        "RENDER_EXTERNAL_URL": "https://fitcore-preview-test.onrender.com",
+        "GROQ_API_KEY": "synthetic-server-only",
+    }
+
+    def test_missing_or_production_settings_are_rejected(self):
+        for change in [
+            {"SUPABASE_ANON_KEY": ""}, {"SUPABASE_ANON_KEY": "sb_secret_test"},
+            {"SUPABASE_URL": app.default_project},
+            {"RENDER_EXTERNAL_URL": "https://fitcore-backend-ib8k.onrender.com"},
+            {"RENDER_EXTERNAL_URL": "https://fitcore-preview.onrender.com.example.org"},
+        ]:
+            with self.subTest(keys=list(change)), self.assertRaises(RuntimeError):
+                preview.settings(self.env | change)
+
+    def test_separate_api_config_and_public_assets(self):
+        with patch.dict(os.environ, self.env, clear=True), patch.multiple(
+            app, SUPABASE_URL=preview.PREVIEW_PROJECT, SUPABASE_KEY=self.env["SUPABASE_ANON_KEY"],
+            ALLOWED_ORIGINS=set()
+        ):
+            client = Client(preview.build())
+            cfg = client.get("/public-config.json").json
+            self.assertEqual(cfg["backendUrl"], self.env["RENDER_EXTERNAL_URL"] + "/api")
+            self.assertEqual(cfg["supabaseUrl"], preview.PREVIEW_PROJECT)
+            self.assertNotIn(self.env["GROQ_API_KEY"], str(cfg))
+            self.assertFalse(cfg["googleEnabled"])
+            for page in ["", *preview.SCREENS]:
+                response = client.get("/" + page)
+                self.assertEqual(response.status_code, 200)
+                text = response.get_data(as_text=True)
+                self.assertIn(preview.PREVIEW_PROJECT, text)
+                self.assertNotIn(app.default_project, text)
+                self.assertNotIn("fitcore-backend-ib8k", text)
+                self.assertNotIn(self.env["GROQ_API_KEY"], text)
+                self.assertIn("noindex", response.headers["X-Robots-Tag"])
+            for path in ["app.py", "preview.py", "schema.sql", "tests/test_sessions.py", ".git/config", ".env"]:
+                self.assertEqual(client.get("/" + path).status_code, 404)
+            self.assertEqual(client.get("/api/profile/load").status_code, 401)
+            self.assertEqual(client.get("/api/profile/load", headers={
+                "Origin": "https://anmol4903q.github.io"
+            }).status_code, 403)
+            self.assertEqual(client.get("/api/profile/load", headers={
+                "Origin": self.env["RENDER_EXTERNAL_URL"]
+            }).status_code, 401)

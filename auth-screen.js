@@ -83,7 +83,9 @@
         ${next === 'change' ? '<a class="textlink" href="app.html?page=auth.html" target="_top">Back to sign in</a>'
           : `<button type="button" class="textlink" data-act="${login ? 'join' : 'login'}">${login ? 'Create account' : join ? 'Sign in' : 'Back to sign in'}</button>`}
       </div>`;
-    if (login || join) pane.querySelector('form').prepend(document.getElementById('provider').content.cloneNode(true));
+    if ((login || join) && window.parent.FITCORE_CONFIG?.googleEnabled !== false) {
+      pane.querySelector('form').prepend(document.getElementById('provider').content.cloneNode(true));
+    }
     const input = pane.querySelector('input[type=email]');
     if (input) input.value = email;
     entry.replaceWith(pane);
