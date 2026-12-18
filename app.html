@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-qcaxZqsPFAdRblJsw69jqIXW1WD7ixULbuEreUT0d1xGdLu+ThYzi6Iob4K4door' 'sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ' 'sha384-WmVUcZsE5O+UZs+oYoEXVFNOTJknYYyfkMEYrGlcq7XsFPRyL2ePsb7e2N/Ksf1k'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Fitcore.ai</title>
@@ -14,7 +15,7 @@
     button { font: inherit; cursor: pointer; }
   </style>
   <script>window.FitcoreShell = true;</script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" crossorigin="anonymous" integrity="sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ"></script>
   <script src="account-state.js"></script>
 </head>
 <body>
@@ -24,6 +25,10 @@
   <div id="sync-alert" role="alert" hidden>Some changes haven’t been saved. <button type="button">Retry save</button></div>
   <noscript>Enable JavaScript to sign in to Fitcore.</noscript>
   <script>
+    if (window.top !== window.self) {
+      document.body.replaceChildren('Open Fitcore directly in its own tab.');
+      throw new Error('Embedded sign-in is disabled.');
+    }
     const pages = new Set(['auth.html', 'index.html', 'profile-setup.html', 'workout.html', 'diet.html', 'mental.html', 'progress.html']);
     const query = new URLSearchParams(location.search);
     const requested = pages.has(query.get('page')) ? query.get('page') : 'index.html';

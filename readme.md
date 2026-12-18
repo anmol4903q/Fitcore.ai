@@ -22,7 +22,7 @@ FITCORE.AI is a chatbot-based fitness and wellness assistant designed to help us
 * **Backend:** Python (Flask)
 * **AI Processing:** Language model integration
 * **Database and sign-in:** Supabase Postgres and Supabase Auth, with account-level row security
-* **Deployment:** Render
+* **Deployment:** GitHub Pages and Render
 
 ---
 
@@ -76,7 +76,19 @@ In a second terminal, run `python -m http.server 5500 --bind 127.0.0.1` in the r
 
 Fitcore shares the Supabase sign-in session across tabs in the same browser profile. Refreshing the page verifies the session again and loads the member’s saved records from the cloud. Signing out clears the session across these tabs. Browsers that block site storage keep the login in memory for the current page. Older, unlabelled browser records are excluded because the app cannot establish who owns them.
 
-Run the backend session tests with `python -m unittest discover -s tests`.
+## Moving to cloud storage
+
+Supabase verifies the member session and restricts every private table to its owner. Flask sends values as structured database parameters. The daily checklist keeps custom tasks and completed exercises when a new plan is generated. Food and water updates write to both cloud views in a single transaction.
+
+The app stores a shared login session in browser site storage. Any app published on the same origin shares the browser security boundary. Keep untrusted sites on a separate origin. Sign out after using a shared device. Mood notes are saved privately and no longer sent automatically to AI chat. Chat messages and relevant profile information go to Groq when using AI features.
+
+Private API requests require a bearer token. Each server worker limits AI calls to 15 per account per minute. Private responses disable caching. The browser restricts executable scripts and checks the integrity of the two pinned external libraries.
+
+### Development checks
+
+After changing an inline script or switching the API or Supabase URL in `public-config.json`, run `python security_policy.py --write` to refresh the browser policy. For a different deployment origin, also update `ALLOWED_ORIGINS` in `app.py` and the sign-in callback settings. Apply `schema.sql` before updating the API.
+
+Run `python -m unittest discover -s tests` and `node --test tests/auth.test.cjs`. Both suites use synthetic accounts. The Python suite also verifies the script hashes on all screens.
 
 ---
 

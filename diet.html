@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-FVS13WXoFwQH/5Sg27tSpT7TL+lqg0RLLowAiDImtmiX24MOudaXSjXXcyPDQHtP'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
 <meta name="referrer" content="no-referrer">
 <style>html:not([data-fitcore-access]) { visibility: hidden; }</style>
 <script src="page-entry.js"></script>
@@ -305,13 +306,14 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 .tools-toggle-btn{display:none;align-items:center;gap:6px;padding:6px 12px;border:1.5px solid var(--border-mid);border-radius:9px;background:var(--amber-soft);color:var(--amber);font-family:var(--font-body);font-size:12.5px;font-weight:500;cursor:pointer;flex-shrink:0;}
 .tools-toggle-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;}
 </style>
+<link rel="stylesheet" href="mobile-nav.css">
 </head>
 <body>
 
 <header>
   <a class="logo-wrap" href="index.html">
     <div class="logo-img-box">
-      <img src="logo.png" alt="FC" onerror="this.parentElement.style.display='none';document.getElementById('hdrFb').style.display='flex'">
+      <img src="logo.png" alt="FC" data-fallback="hdrFb">
     </div>
     <div class="logo-fallback" id="hdrFb" style="display:none;">
       <svg viewBox="0 0 24 24"><path d="M6 4v16M18 4v16M3 8h4M17 8h4M3 16h4M17 16h4"/></svg>
@@ -326,12 +328,12 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
     <a class="hn-tab" href="mental.html"><svg viewBox="0 0 24 24"><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><circle cx="12" cy="12" r="10"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>Wellness</a>
     <a class="hn-tab" href="progress.html"><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Progress</a>
   </nav>
-  <button class="tools-toggle-btn" id="toolsToggleBtn" onclick="toggleToolsPanel()">
+  <button class="tools-toggle-btn" id="toolsToggleBtn" data-action="toggleToolsPanel">
     <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>Tools
   </button>
   <div class="profile-wrap" id="profileWrap"></div>
 </header>
-<div class="tools-overlay" id="toolsOverlay" onclick="closeToolsPanel()"></div>
+<div class="tools-overlay" id="toolsOverlay" data-action="closeToolsPanel"></div>
 
 <div class="layout">
   <aside class="sidebar">
@@ -342,7 +344,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
     <a class="sb-btn" href="mental.html"><svg viewBox="0 0 24 24"><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><circle cx="12" cy="12" r="10"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>Mental Wellness</a>
     <a class="sb-btn" href="progress.html"><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Progress Tracker</a>
     <div class="sb-divider"></div>
-    <button class="sb-btn" onclick="clearChat()"><svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/></svg>Clear Chat</button>
+    <button class="sb-btn" data-action="clearChat"><svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/></svg>Clear Chat</button>
     <div class="sb-intake">
       <div class="sb-intake-label">Today's Intake</div>
       <div class="sb-macro-row"><span class="sb-macro-name">Calories</span><span class="sb-macro-val" id="sbCals" style="color:var(--cal)">— kcal</span></div>
@@ -360,7 +362,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 
       <!-- 1. MACRO CALCULATOR -->
       <div class="tool-section">
-        <div class="tool-header" onclick="toggleTool('macro')">
+        <div class="tool-header" data-action="toggleTool" data-arg="macro">
           <div class="tool-icon macro-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>
           <span class="tool-title">MACRO CALCULATOR</span>
           <svg class="tool-chevron open" id="chevron-macro" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
@@ -374,7 +376,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
             <div class="mf-group" style="grid-column:1/-1;"><label class="mf-label">Activity Level</label><select id="mfActivity" class="mf-select"><option value="1.2">Sedentary (desk job, no exercise)</option><option value="1.375">Light (1–3 days/week)</option><option value="1.55" selected>Moderate (3–5 days/week)</option><option value="1.725">Active (6–7 days/week)</option><option value="1.9">Very Active (athlete)</option></select></div>
             <div class="mf-group" style="grid-column:1/-1;"><label class="mf-label">Goal</label><select id="mfGoal" class="mf-select"><option value="cut">Cut (Lose Fat)</option><option value="maintain" selected>Maintain Weight</option><option value="bulk">Bulk (Gain Muscle)</option></select></div>
           </div>
-          <button class="calc-btn" onclick="calculateMacros()">Calculate My Macros</button>
+          <button class="calc-btn" data-action="calculateMacros">Calculate My Macros</button>
           <div class="macro-result" id="macroResult"></div>
           <div class="macro-rings-row" id="macroRingsRow" style="display:none;">
             <div class="macro-ring-card cal"><div class="mrc-icon">🔥</div><div><div class="mrc-label">Calories</div><div class="mrc-val cal-c" id="rcCals">—</div></div></div>
@@ -387,19 +389,19 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 
       <!-- 2. FOOD LOG -->
       <div class="tool-section">
-        <div class="tool-header" onclick="toggleTool('log')">
+        <div class="tool-header" data-action="toggleTool" data-arg="log">
           <div class="tool-icon log-ico"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
           <span class="tool-title">FOOD LOG</span>
           <svg class="tool-chevron open" id="chevron-log" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
         </div>
         <div class="tool-body" id="body-log" style="max-height:600px;">
           <div class="food-log-form">
-            <div class="fl-group"><label class="fl-label">Food Item</label><input type="text" id="flFood" class="fl-input" placeholder="e.g. Chicken breast 150g" onkeydown="if(event.key==='Enter')addFoodItem()"></div>
+            <div class="fl-group"><label class="fl-label">Food Item</label><input type="text" id="flFood" maxlength="200" class="fl-input" placeholder="e.g. Chicken breast 150g"></div>
             <div class="fl-group sm"><label class="fl-label">Kcal</label><input type="number" id="flCals" class="fl-input" placeholder="250" min="0"></div>
             <div class="fl-group sm"><label class="fl-label">Protein g</label><input type="number" id="flProt" class="fl-input" placeholder="30" min="0" step="0.1"></div>
             <div class="fl-group sm"><label class="fl-label">Carbs g</label><input type="number" id="flCarbs" class="fl-input" placeholder="0" min="0" step="0.1"></div>
             <div class="fl-group sm"><label class="fl-label">Fat g</label><input type="number" id="flFat" class="fl-input" placeholder="5" min="0" step="0.1"></div>
-            <button class="fl-add-btn" onclick="addFoodItem()">+ Add</button>
+            <button class="fl-add-btn" data-action="addFoodItem">+ Add</button>
           </div>
           <div class="food-list" id="foodList"></div>
           <div class="food-totals" id="foodTotals" style="display:none;">
@@ -419,7 +421,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 
       <!-- 3. WATER TRACKER -->
       <div class="tool-section">
-        <div class="tool-header" onclick="toggleTool('water')">
+        <div class="tool-header" data-action="toggleTool" data-arg="water">
           <div class="tool-icon water-ico"><svg viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"/></svg></div>
           <span class="tool-title">WATER TRACKER</span>
           <svg class="tool-chevron open" id="chevron-water" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
@@ -434,15 +436,15 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
           <div class="water-pbar-track"><div class="water-pbar-fill" id="waterBar" style="width:0%"></div></div>
           <div class="water-cups-grid" id="waterCups"></div>
           <div class="water-btns">
-            <button class="water-btn add" onclick="addWater()">+ 1 Cup (250ml)</button>
-            <button class="water-btn reset" onclick="resetWater()">Reset</button>
+            <button class="water-btn add" data-action="addWater">+ 1 Cup (250ml)</button>
+            <button class="water-btn reset" data-action="resetWater">Reset</button>
           </div>
         </div>
       </div>
 
       <!-- 4. DIET GOAL -->
       <div class="tool-section" style="border-bottom:none;">
-        <div class="tool-header" onclick="toggleTool('goal')">
+        <div class="tool-header" data-action="toggleTool" data-arg="goal">
           <div class="tool-icon goal-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></div>
           <span class="tool-title">DIET GOAL</span>
           <svg class="tool-chevron open" id="chevron-goal" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
@@ -466,29 +468,29 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
         <div class="empty-title">DIET ADVISOR</div>
         <p class="empty-sub">Personalised meal plans, macro guidance, calorie targets, and evidence-based nutrition — all tailored to your goal.</p>
         <div class="empty-chips">
-          <button class="empty-chip" onclick="quickSend('Create a high-protein meal plan for muscle building — I train 5 days a week')">💪 High-protein muscle plan</button>
-          <button class="empty-chip" onclick="quickSend('Give me a calorie deficit meal plan for fat loss — 1kg per week')">🔥 Calorie deficit fat loss</button>
-          <button class="empty-chip" onclick="quickSend('What should I eat before and after my workout for best results?')">⚡ Pre & post workout meals</button>
-          <button class="empty-chip" onclick="quickSend('Create a vegetarian high-protein meal plan for fitness')">🥗 Vegetarian fitness diet</button>
-          <button class="empty-chip" onclick="quickSend('What are the best foods for testosterone and hormone health?')">🧬 Hormone health foods</button>
-          <button class="empty-chip" onclick="quickSend('How do I calculate my TDEE and set my macros?')">📊 Calculate TDEE & macros</button>
+          <button class="empty-chip" data-action="quickSend" data-arg="Create a high-protein meal plan for muscle building — I train 5 days a week">💪 High-protein muscle plan</button>
+          <button class="empty-chip" data-action="quickSend" data-arg="Give me a calorie deficit meal plan for fat loss — 1kg per week">🔥 Calorie deficit fat loss</button>
+          <button class="empty-chip" data-action="quickSend" data-arg="What should I eat before and after my workout for best results?">⚡ Pre & post workout meals</button>
+          <button class="empty-chip" data-action="quickSend" data-arg="Create a vegetarian high-protein meal plan for fitness">🥗 Vegetarian fitness diet</button>
+          <button class="empty-chip" data-action="quickSend" data-arg="What are the best foods for testosterone and hormone health?">🧬 Hormone health foods</button>
+          <button class="empty-chip" data-action="quickSend" data-arg="How do I calculate my TDEE and set my macros?">📊 Calculate TDEE & macros</button>
         </div>
       </div>
 
       <div class="messages" id="messages" style="display:none;"></div>
 
       <div class="quick-prompts" id="quickPrompts" style="display:none;">
-        <button class="qp-btn" onclick="quickSend('Give me a 7-day meal plan for weight loss with calorie counts')">7-day meal plan</button>
-        <button class="qp-btn" onclick="quickSend('Best protein sources for muscle building')">Best protein sources</button>
-        <button class="qp-btn" onclick="quickSend('How much protein do I need daily?')">Protein needs</button>
-        <button class="qp-btn" onclick="quickSend('Healthy snack ideas under 200 calories')">Low cal snacks</button>
-        <button class="qp-btn" onclick="quickSend('What supplements actually work for fitness?')">Supplements guide</button>
+        <button class="qp-btn" data-action="quickSend" data-arg="Give me a 7-day meal plan for weight loss with calorie counts">7-day meal plan</button>
+        <button class="qp-btn" data-action="quickSend" data-arg="Best protein sources for muscle building">Best protein sources</button>
+        <button class="qp-btn" data-action="quickSend" data-arg="How much protein do I need daily?">Protein needs</button>
+        <button class="qp-btn" data-action="quickSend" data-arg="Healthy snack ideas under 200 calories">Low cal snacks</button>
+        <button class="qp-btn" data-action="quickSend" data-arg="What supplements actually work for fitness?">Supplements guide</button>
       </div>
 
       <div class="input-bar">
         <div class="input-wrap">
-          <textarea id="userInput" rows="1" placeholder="Ask about meal plans, macros, calories, supplements, nutrition..." oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
-          <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+          <textarea id="userInput" maxlength="8000" rows="1" placeholder="Ask about meal plans, macros, calories, supplements, nutrition..."></textarea>
+          <button class="send-btn" id="sendBtn" data-action="sendMessage">
             <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
           </button>
         </div>
@@ -520,6 +522,15 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 </div>
 
 <script>
+bindActions({
+  addFoodItem, addWater, calculateMacros, clearChat, closeToolsPanel, doSignOut, quickSend, resetWater, sendMessage, setDietGoal, togglePD, toggleTool, toggleToolsPanel
+});
+document.getElementById('userInput').addEventListener('input', e => autoResize(e.target));
+document.getElementById('userInput').addEventListener('keydown', handleKey);
+document.getElementById('flFood').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addFoodItem();
+});
+
 // ─────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────
@@ -562,37 +573,23 @@ function closeToolsPanel(){
   document.getElementById('toolsOverlay')?.classList.remove('open');
 }
 
-// ─── SUPABASE FOOD LOG SYNC ──────────────────
-async function syncFoodLogToSupabase(items){
-  const uid=(_currentUser||getLocalAuth())?.uid;if(!uid)return;
-  try{
-    await fitcoreFetch(`${BACKEND}/diet/foodlog`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,date:todayStr(),items})});
-  }catch(e){console.warn('Food log sync failed:',e.message);}
-}
-async function syncWaterToSupabase(cups){
-  const uid=(_currentUser||getLocalAuth())?.uid;if(!uid)return;
-  try{
-    await fitcoreFetch(`${BACKEND}/diet/water`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,date:todayStr(),cups})});
-  }catch(e){console.warn('Water sync failed:',e.message);}
-}
-
 // ─────────────────────────────────────────────
 // PROFILE BUTTON
 // ─────────────────────────────────────────────
 function renderProfileBtn(){
   const a=_currentUser||getLocalAuth();const wrap=document.getElementById('profileWrap');if(!wrap||!a)return;
-  const ini=(a.name||a.email||'U').split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2);
+  const ini= escHtml((a.name||a.email||'U').split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2));
   const av=a.picture?`<img src="${escHtml(a.picture)}" alt="${ini}">`:`<span class="av-initials">${ini}</span>`;
   const pdAv=a.picture?`<img src="${escHtml(a.picture)}" alt="${ini}">`:`<span class="pd-av-initials">${ini}</span>`;
   const mode=(a.provider==='google'||a.mode==='google')?'☁ Google · Synced':'☁ Email · Synced';
   wrap.innerHTML=`
-    <button class="profile-btn logged" onclick="togglePD()" title="${escHtml(a.name||a.email)}">${av}</button>
+    <button class="profile-btn logged" data-action="togglePD" title="${escHtml(a.name||a.email)}">${av}</button>
     <div class="profile-dropdown" id="profileDropdown">
       <div class="pd-header"><div class="pd-avatar">${pdAv}</div><div class="pd-info"><div class="pd-name">${escHtml(a.name||'User')}</div><div class="pd-email">${escHtml(a.email||'')}</div><div class="pd-badge">${mode}</div></div></div>
       <div class="pd-divider"></div>
       <a class="pd-btn" href="progress.html"><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>View Progress</a>
       <a class="pd-btn" href="index.html"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>Chat</a>
-      <button class="pd-btn danger" onclick="doSignOut()"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Sign Out</button>
+      <button class="pd-btn danger" data-action="doSignOut"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Sign Out</button>
     </div>`;
 }
 function togglePD(){document.getElementById('profileDropdown')?.classList.toggle('open');}
@@ -603,8 +600,7 @@ async function doSignOut(){closePD();await supabaseSignOut();}
 // ─────────────────────────────────────────────
 // UTILS
 // ─────────────────────────────────────────────
-function todayStr(){return new Date().toISOString().split('T')[0];}
-function escHtml(t){return(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function todayStr(){return fitcoreDay();}
 function pct(val,tgt){return tgt>0?Math.min(100,Math.round(val/tgt*100)):0;}
 
 // ─────────────────────────────────────────────
@@ -648,12 +644,12 @@ function calculateMacros(){
 
 function updateTargetCalLabel(){
   const t=getMacroTargets();const el=document.getElementById('targetCalLbl');
-  if(el&&t)el.textContent=`Target: ${t.calories} kcal/day`;else if(el)el.textContent='';
+  if(el&&t)el.textContent=`Target: ${Number(t.calories)} kcal/day`;else if(el)el.textContent='';
 }
 function updateRpMacros(){
   const t=getMacroTargets();const el=document.getElementById('rpMacroTargets');if(!el)return;
   if(!t){el.innerHTML='<strong>Not Calculated</strong><span style="color:var(--text-dim)">Use the Macro Calculator.</span>';return;}
-  el.innerHTML=`<strong style="color:var(--amber)">✓ Targets Set</strong><div style="display:flex;flex-direction:column;gap:2px;margin-top:4px;font-size:11px;"><span style="color:var(--cal)">🔥 ${t.calories} kcal</span><span style="color:var(--protein)">🥩 ${t.protein}g protein</span><span style="color:var(--carbs)">🌾 ${t.carbs}g carbs</span><span style="color:var(--fat)">🥑 ${t.fat}g fat</span></div>`;
+  el.innerHTML=`<strong style="color:var(--amber)">✓ Targets Set</strong><div style="display:flex;flex-direction:column;gap:2px;margin-top:4px;font-size:11px;"><span style="color:var(--cal)">🔥 ${Number(t.calories)} kcal</span><span style="color:var(--protein)">🥩 ${Number(t.protein)}g protein</span><span style="color:var(--carbs)">🌾 ${Number(t.carbs)}g carbs</span><span style="color:var(--fat)">🥑 ${Number(t.fat)}g fat</span></div>`;
 }
 
 // ─────────────────────────────────────────────
@@ -669,8 +665,11 @@ function addFoodItem(){
   const carbs=parseFloat(document.getElementById('flCarbs').value)||0;
   const fat=parseFloat(document.getElementById('flFat').value)||0;
   if(!name){showToast('Please enter a food name.','error');return;}
+  if(![cals,prot,carbs,fat].every(n=>Number.isFinite(n)&&n>=0&&n<=100000)){
+    showToast('Enter valid nutrition amounts.','error');return;
+  }
   const items=getFoodLog();items.push({id:Date.now(),name,cals,protein:prot,carbs,fat});
-  saveFoodLog(items);syncFoodLogToSupabase(items);
+  saveFoodLog(items);
   ['flFood','flCals','flProt','flCarbs','flFat'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('flFood').focus();
   renderFoodLog();showToast(`${name} logged ✓`,'success');
@@ -687,7 +686,8 @@ function renderFoodLog(){
   }
   items.forEach(item=>{
     const div=document.createElement('div');div.className='food-item';
-    div.innerHTML=`<span class="food-item-name">${escHtml(item.name)}</span><span class="food-item-cals">${item.cals} kcal</span><span class="food-item-macros">P:${item.protein}g C:${item.carbs}g F:${item.fat}g</span><button class="food-item-del" onclick="removeFoodItem(${item.id})">×</button>`;
+    div.innerHTML=`<span class="food-item-name">${escHtml(item.name)}</span><span class="food-item-cals">${Number(item.cals)} kcal</span><span class="food-item-macros">P:${Number(item.protein)}g C:${Number(item.carbs)}g F:${Number(item.fat)}g</span><button class="food-item-del" type="button" aria-label="Remove food">×</button>`;
+    div.querySelector('.food-item-del').addEventListener('click',()=>removeFoodItem(item.id));
     listEl.appendChild(div);
   });
   const tot=items.reduce((a,i)=>({cals:a.cals+i.cals,protein:a.protein+i.protein,carbs:a.carbs+i.carbs,fat:a.fat+i.fat}),{cals:0,protein:0,carbs:0,fat:0});
@@ -714,8 +714,8 @@ function updateIntakeBars(tot){
     document.getElementById('pbFat').style.width=pct(tot.fat,t.fat)+'%';
   }
   // Right panel progress bars
-  document.getElementById('rpCals').textContent=t?`${Math.round(tot.cals)} / ${t.calories}`:Math.round(tot.cals)+' kcal';
-  document.getElementById('rpProt').textContent=t?`${Math.round(tot.protein)} / ${t.protein}g`:Math.round(tot.protein)+'g';
+  document.getElementById('rpCals').textContent=t?`${Math.round(tot.cals)} / ${Number(t.calories)}`:Math.round(tot.cals)+' kcal';
+  document.getElementById('rpProt').textContent=t?`${Math.round(tot.protein)} / ${Number(t.protein)}g`:Math.round(tot.protein)+'g';
   if(t){
     document.getElementById('rpCalsBar').style.width=pct(tot.cals,t.calories)+'%';
     document.getElementById('rpProtBar').style.width=pct(tot.protein,t.protein)+'%';
@@ -728,7 +728,7 @@ function updateIntakeBars(tot){
 const WATER_GOAL=8;
 function getWaterCount(){try{const all=JSON.parse(fitcoreState.getItem(WATER_KEY)||'{}');return all[todayStr()]||0;}catch{return 0;}}
 function saveWaterCount(n){try{const all=JSON.parse(fitcoreState.getItem(WATER_KEY)||'{}');all[todayStr()]=n;fitcoreState.setItem(WATER_KEY,JSON.stringify(all));}catch{}}
-function addWater(){const n=Math.min(WATER_GOAL,getWaterCount()+1);saveWaterCount(n);syncWaterToSupabase(n);renderWater();updateSidebar();if(n===WATER_GOAL)showToast('🎉 Daily water goal reached! 2000ml ✓','success');}
+function addWater(){const n=Math.min(WATER_GOAL,getWaterCount()+1);saveWaterCount(n);renderWater();updateSidebar();if(n===WATER_GOAL)showToast('🎉 Daily water goal reached! 2000ml ✓','success');}
 function resetWater(){saveWaterCount(0);renderWater();updateSidebar();}
 function renderWater(){
   const n=getWaterCount();const ml=n*250;const p=Math.round(n/WATER_GOAL*100);
@@ -754,7 +754,7 @@ let activeGoal=fitcoreState.getItem(GOAL_KEY)||'maintain';
 
 function renderGoalCards(){
   const el=document.getElementById('goalCards');
-  el.innerHTML=DIET_GOALS.map(g=>`<div class="goal-card${g.id===activeGoal?' active':''}" onclick="setDietGoal('${g.id}')"><div class="goal-card-icon">${g.icon}</div><div class="goal-card-name">${g.name}</div><div class="goal-card-desc">${g.desc}</div></div>`).join('');
+  el.innerHTML=DIET_GOALS.map(g=>`<div class="goal-card${g.id===activeGoal?' active':''}" data-action="setDietGoal" data-arg="${g.id}"><div class="goal-card-icon">${g.icon}</div><div class="goal-card-name">${g.name}</div><div class="goal-card-desc">${g.desc}</div></div>`).join('');
 }
 function setDietGoal(id){
   activeGoal=id;fitcoreState.setItem(GOAL_KEY,id);renderGoalCards();
@@ -810,7 +810,16 @@ let chatLog=[];let hasMessages=false;
 function saveChatLog(){try{fitcoreState.setItem(CHAT_KEY,JSON.stringify(chatLog.slice(-120)));}catch{}}
 function loadChatLog(){try{const raw=fitcoreState.getItem(CHAT_KEY);if(!raw)return false;const saved=JSON.parse(raw);if(!Array.isArray(saved)||!saved.length)return false;chatLog=saved;saved.forEach(m=>renderMsg(m.content,m.role==='assistant'?'bot':'user',m.time,false));return true;}catch{return false;}}
 function showMessages(){if(hasMessages)return;hasMessages=true;document.getElementById('emptyState').style.display='none';document.getElementById('messages').style.display='flex';document.getElementById('quickPrompts').style.display='flex';}
-function clearChat(){if(!confirm('Clear diet chat history?'))return;document.getElementById('messages').innerHTML='';document.getElementById('messages').style.display='none';document.getElementById('quickPrompts').style.display='none';document.getElementById('emptyState').style.display='flex';hasMessages=false;chatLog=[];saveChatLog();}
+async function clearChat(){
+  if(!await clearChatHistory('diet'))return;
+  document.getElementById('messages').replaceChildren();
+  document.getElementById('messages').style.display='none';
+  document.getElementById('quickPrompts').style.display='none';
+  document.getElementById('emptyState').style.display='flex';
+  hasMessages=false;
+  chatLog=[];
+  saveChatLog();
+}
 
 // ─────────────────────────────────────────────
 // MESSAGE RENDERING
@@ -819,7 +828,7 @@ function renderMsg(text,role,time,animate=true){
   showMessages();const msgs=document.getElementById('messages');
   const row=document.createElement('div');row.className=`msg-row ${role}`;if(!animate)row.style.animation='none';
   const av=document.createElement('div');av.className=`msg-avatar ${role}`;
-  if(role==='bot'){av.textContent='FC';}else{const a=_currentUser||getLocalAuth();if(a&&a.picture)av.innerHTML=`<img src="${escHtml(a.picture)}" alt="You" onerror="this.outerHTML='🥗'">`;else av.textContent='🥗';}
+  if(role==='bot'){av.textContent='FC';}else{const a=_currentUser||getLocalAuth();if(a&&a.picture)av.innerHTML=`<img src="${escHtml(a.picture)}" alt="You">`;else av.textContent='🥗';}
   const col=document.createElement('div');col.className='msg-col';
   const bub=document.createElement('div');bub.className=`bubble ${role}`;
   bub.innerHTML=role==='bot'?parseMarkdown(text):text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
@@ -835,7 +844,7 @@ function removeTyping(){document.getElementById('typingRow')?.remove();}
 // ─────────────────────────────────────────────
 async function sendMessage(){
   const input=document.getElementById('userInput');const sendBtn=document.getElementById('sendBtn');
-  const text=(input.value||'').trim();if(!text)return;
+  const text=(input.value||'').trim();if(!text||sendBtn.disabled)return;
   input.value='';input.style.height='auto';sendBtn.disabled=true;
   const userTime=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   addMsg(text,'user');chatLog.push({role:'user',content:text,time:userTime});saveChatLog();addTyping();
@@ -846,12 +855,12 @@ async function sendMessage(){
   const tot=items.reduce((a,i)=>({cals:a.cals+i.cals,protein:a.protein+i.protein,carbs:a.carbs+i.carbs,fat:a.fat+i.fat}),{cals:0,protein:0,carbs:0,fat:0});
   const g=DIET_GOALS.find(g=>g.id===activeGoal);
   let ctx=`[DIET ADVISOR] User's goal: ${g?.name||activeGoal}.`;
-  if(t)ctx+=` Daily targets: ${t.calories} kcal, ${t.protein}g protein, ${t.carbs}g carbs, ${t.fat}g fat.`;
+  if(t)ctx+=` Daily targets: ${Number(t.calories)} kcal, ${Number(t.protein)}g protein, ${Number(t.carbs)}g carbs, ${Number(t.fat)}g fat.`;
   if(items.length)ctx+=` Today's intake so far: ${Math.round(tot.cals)} kcal, ${Math.round(tot.protein)}g protein.`;
   ctx+=` Water: ${getWaterCount()}/8 cups. User question: ${text}`;
 
   try{
-    const res=await fitcoreFetch(`${BACKEND}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:ctx,user_id:getUserId(),history:chatLog.slice(-20).map(m=>({role:m.role,content:m.content}))})});
+    const res=await fitcoreFetch(`${BACKEND}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:ctx,user_id:getUserId(),page:'diet',history:chatLog.slice(-21,-1).map(m=>({role:m.role,content:m.content}))})});
     if(!res.ok)throw new Error();const data=await res.json();removeTyping();
     const botTime=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
     addMsg(data.reply,'bot');chatLog.push({role:'assistant',content:data.reply,time:botTime});saveChatLog();

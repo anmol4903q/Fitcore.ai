@@ -2,13 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g' 'sha384-vMKdrP+I4K/D4br7ZtBHhkgGcINoET+4NwuLOWiI1bcGEaUJjTWZ59NPXM4ZCU1f'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
 <meta name="referrer" content="no-referrer">
 <style>html:not([data-fitcore-access]) { visibility: hidden; }</style>
 <script src="page-entry.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FITCORE.AI — Progress Tracker</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" crossorigin="anonymous" integrity="sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g"></script>
 <script src="supabase-config.js"></script>
 <style>
 :root {
@@ -148,7 +149,9 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 
 /* Task checklist */
 .checklist{display:flex;flex-direction:column;gap:8px;margin-top:16px;}
-.task-item{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:11px;border:1.5px solid var(--border);background:var(--surface3);transition:all .15s;cursor:pointer;animation:fadeIn .2s ease;}
+.task-item{display:flex;text-align:left;font:inherit;align-items:center;gap:12px;padding:11px 14px;border-radius:11px;border:1.5px solid var(--border);background:var(--surface3);transition:all .15s;cursor:pointer;animation:fadeIn .2s ease;}
+.task-item:disabled,.action-btn:disabled{cursor:wait;opacity:.65;}
+.task-text{overflow-wrap:anywhere;}
 .task-item:hover{border-color:var(--blue-mid);background:var(--blue-soft);box-shadow:var(--shadow-sm);}
 .task-item.done{border-color:rgba(40,192,99,.3);background:var(--green-soft);}
 .task-item.done:hover{border-color:rgba(40,192,99,.5);}
@@ -274,13 +277,14 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 @media(max-width:700px){.sidebar,.right-panel{display:none;}.header-nav{display:none;}.tab-pane{padding:12px;}.week-grid{grid-template-columns:repeat(4,1fr);}.charts-grid{grid-template-columns:1fr;}.form-row{flex-direction:column;}.tab-bar{overflow-x:scroll;}.tab-btn{padding:12px 14px;font-size:9px;}}
 @media(max-width:420px){.week-grid{grid-template-columns:repeat(3,1fr);}}
 </style>
+<link rel="stylesheet" href="mobile-nav.css">
 </head>
 <body>
 
 <header>
   <a class="logo-wrap" href="index.html">
     <div class="logo-img-box">
-      <img src="logo.png" alt="FC" onerror="this.parentElement.style.display='none';document.getElementById('hdrFb').style.display='flex'">
+      <img src="logo.png" alt="FC" data-fallback="hdrFb">
     </div>
     <div class="logo-fallback" id="hdrFb" style="display:none;">
       <svg viewBox="0 0 24 24"><path d="M6 4v16M18 4v16M3 8h4M17 8h4M3 16h4M17 16h4"/></svg>
@@ -320,17 +324,20 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
   <!-- PROGRESS MAIN -->
   <div class="progress-main">
     <div class="tab-bar">
-      <button class="tab-btn active" onclick="switchTab('today',this)">Today's Workout</button>
-      <button class="tab-btn" onclick="switchTab('weekly',this)">Weekly View</button>
-      <button class="tab-btn" onclick="switchTab('graphs',this)">Graphs</button>
-      <button class="tab-btn" onclick="switchTab('weight',this)">Weight Log</button>
+      <button class="tab-btn active" data-action="switchTab" data-arg="today">Today's Workout</button>
+      <button class="tab-btn" data-action="switchTab" data-arg="weekly">Weekly View</button>
+      <button class="tab-btn" data-action="switchTab" data-arg="graphs">Graphs</button>
+      <button class="tab-btn" data-action="switchTab" data-arg="weight">Weight Log</button>
     </div>
 
     <!-- ══════ TAB: TODAY ══════ -->
     <div class="tab-pane active" id="tab-today">
+      <div id="checklistError" class="section-card" role="alert" hidden>
+        Could not load today's tasks. <button type="button" class="action-btn" data-action="loadTodayTasks">Retry</button>
+      </div>
       <div class="no-plan-notice" id="noPlanNotice" style="display:none;">
         <strong>NO PLAN YET</strong>
-        Go to the Workout Planner, tell me your goals, and I'll build a complete Push/Pull/Legs/Core plan. Today's exercises will appear here automatically.
+        Add your first task below or create a weekly workout plan.
         <br>
         <a class="go-plan-btn" href="workout.html">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 4v16M18 4v16M3 8h4M17 8h4M3 16h4M17 16h4"/></svg>
@@ -339,7 +346,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
       </div>
 
       <div id="todaySection" style="display:none;flex-direction:column;gap:16px;">
-        <div class="section-card">
+        <div class="section-card" id="workoutChecklistCard">
           <div class="section-title">
             TODAY'S WORKOUT
             <span class="section-badge" id="todayDateBadge"></span>
@@ -365,7 +372,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
           <div class="form-row">
             <div class="form-group">
               <label class="form-label">Task Description</label>
-              <input type="text" id="customTaskInput" class="form-input" placeholder="e.g. Drink 3L water today" onkeydown="if(event.key==='Enter')addCustomTask()">
+              <input type="text" id="customTaskInput" maxlength="500" class="form-input" placeholder="e.g. Drink 3L water today">
             </div>
             <div class="form-group" style="max-width:130px;">
               <label class="form-label">Type</label>
@@ -376,7 +383,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
                 <option value="cardio">Cardio</option>
               </select>
             </div>
-            <button class="action-btn" onclick="addCustomTask()" style="margin-top:20px;">Add Task</button>
+            <button id="addTaskBtn" class="action-btn" data-action="addCustomTask" style="margin-top:20px;">Add Task</button>
           </div>
         </div>
       </div>
@@ -425,7 +432,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
                 <span style="font-size:13px;">Yes, completed today</span>
               </label>
             </div>
-            <button class="action-btn" onclick="saveWeight()" style="margin-top:20px;">Save Entry</button>
+            <button class="action-btn" data-action="saveWeight" style="margin-top:20px;">Save Entry</button>
           </div>
           <div style="display:flex;align-items:center;gap:12px;">
             <div class="save-status" id="weightSaveStatus"></div>
@@ -473,12 +480,18 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 </div>
 
 <script>
+bindActions({
+  addCustomTask, doSignOut, loadTodayTasks, saveWeight, switchTab, togglePD
+});
+document.getElementById('customTaskInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addCustomTask();
+});
+
 // ─────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────
 const PLAN_FULL_KEY  = 'fitcore_plan_full_v1';
 const PLAN_KEY       = 'fitcore_plan_v1';
-const LOCAL_TASKS_PFX= 'fitcore_local_tasks_';
 
 // ─────────────────────────────────────────────
 // AUTH GUARD
@@ -495,18 +508,18 @@ async function initAuth(){
 // ─────────────────────────────────────────────
 function renderProfileBtn(){
   const a=_currentUser||getLocalAuth();const wrap=document.getElementById('profileWrap');if(!wrap||!a)return;
-  const ini=(a.name||a.email||'U').split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2);
+  const ini= escHtml((a.name||a.email||'U').split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2));
   const av=a.picture?`<img src="${escHtml(a.picture)}" alt="${ini}">`:`<span class="av-initials">${ini}</span>`;
   const pdAv=a.picture?`<img src="${escHtml(a.picture)}" alt="${ini}">`:`<span class="pd-av-initials">${ini}</span>`;
   const mode=(a.provider==='google'||a.mode==='google')?'☁ Google · Synced':'☁ Email · Synced';
   wrap.innerHTML=`
-    <button class="profile-btn logged" onclick="togglePD()" title="${escHtml(a.name||a.email)}">${av}</button>
+    <button class="profile-btn logged" data-action="togglePD" title="${escHtml(a.name||a.email)}">${av}</button>
     <div class="profile-dropdown" id="profileDropdown">
       <div class="pd-header"><div class="pd-avatar">${pdAv}</div><div class="pd-info"><div class="pd-name">${escHtml(a.name||'User')}</div><div class="pd-email">${escHtml(a.email||'')}</div><div class="pd-badge">${mode}</div></div></div>
       <div class="pd-divider"></div>
       <a class="pd-btn" href="workout.html"><svg viewBox="0 0 24 24"><path d="M6 4v16M18 4v16M3 8h4M17 8h4M3 16h4M17 16h4"/></svg>Workout Planner</a>
       <a class="pd-btn" href="index.html"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>Chat</a>
-      <button class="pd-btn danger" onclick="doSignOut()"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Sign Out</button>
+      <button class="pd-btn danger" data-action="doSignOut"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Sign Out</button>
     </div>`;
 }
 function togglePD(){document.getElementById('profileDropdown')?.classList.toggle('open');}
@@ -517,10 +530,10 @@ async function doSignOut(){closePD();await supabaseSignOut();}
 // ─────────────────────────────────────────────
 // DATE / WEEK HELPERS
 // ─────────────────────────────────────────────
-function todayStr(){return new Date().toISOString().split('T')[0];}
+function todayStr(){return fitcoreDay();}
 function getWeekNumber(d=new Date()){const date=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));date.setUTCDate(date.getUTCDate()+4-(date.getUTCDay()||7));return Math.ceil((((date-new Date(Date.UTC(date.getUTCFullYear(),0,1)))/86400000)+1)/7);}
 function formatDateShort(str){const[y,m,d]=str.split('-');return`${d} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][parseInt(m)-1]}`;}
-function getDaysOfCurrentWeek(){const today=new Date();today.setHours(0,0,0,0);const mon=new Date(today);mon.setDate(today.getDate()-((today.getDay()+6)%7));return Array.from({length:7},(_,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);return d.toISOString().split('T')[0];});}
+function getDaysOfCurrentWeek(){const today=new Date();today.setHours(0,0,0,0);const mon=new Date(today);mon.setDate(today.getDate()-((today.getDay()+6)%7));return Array.from({length:7},(_,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);return fitcoreDay(d);});}
 const FULL_DAYS=['monday','tuesday','wednesday','thursday','friday','saturday','sunday'];
 const DAY_ABB=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
@@ -544,49 +557,31 @@ function getTodayDayName(){return new Date().toLocaleDateString('en-US',{weekday
 // ─────────────────────────────────────────────
 let todayTasks=[];let currentDType='general';let _charts={};
 
-function getLocalCompletions(date){try{return JSON.parse(fitcoreState.getItem(LOCAL_TASKS_PFX+date)||'{}');}catch{return{};}}
-function setLocalCompletion(date,id,val){const o=getLocalCompletions(date);o[id]=val;fitcoreState.setItem(LOCAL_TASKS_PFX+date,JSON.stringify(o));}
-
-// ─────────────────────────────────────────────
-// LOAD TODAY'S TASKS — 3-layer system
-// ─────────────────────────────────────────────
-async function loadTodayTasks(){
-  const today=todayStr();
-  let backendTasks=[];
-  try{
-    const res=await fitcoreFetch(`${BACKEND}/tasks?user_id=${getUserId()}&date=${today}`);
-    if(res.ok){const data=await res.json();backendTasks=data.tasks||[];}
-  }catch{}
-
-  if(backendTasks.length>0){
-    const lc=getLocalCompletions(today);
-    todayTasks=backendTasks.map(t=>({...t,completed:lc[t.id]!==undefined?(lc[t.id]?1:0):t.completed}));
-  } else {
-    const plan=getEffectivePlan();
-    if(plan){
-      const localTasks=plan[getTodayDayName()]||[];
-      if(localTasks.length>0){
-        try{
-          await fitcoreFetch(`${BACKEND}/tasks`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),tasks:localTasks})});
-          const res2=await fitcoreFetch(`${BACKEND}/tasks?user_id=${getUserId()}&date=${today}`);
-          if(res2.ok){const d2=await res2.json();backendTasks=d2.tasks||[];}
-        }catch{}
-        if(backendTasks.length>0){
-          const lc=getLocalCompletions(today);
-          todayTasks=backendTasks.map(t=>({...t,completed:lc[t.id]!==undefined?(lc[t.id]?1:0):t.completed}));
-        }else{
-          const lc=getLocalCompletions(today);
-          todayTasks=localTasks.map((t,i)=>({...t,id:'local_'+i,completed:lc['local_'+i]?1:0}));
-        }
-      }
-    }
-  }
-  renderTodayTab();updateSidebarMetrics();updateRightPanel();
+let checklistBusy=false;
+async function getTasksForDate(date){
+  const response=await fitcoreFetch(BACKEND+'/tasks?date='+date);
+  if(!response.ok)throw new Error('Could not load tasks.');
+  const data=await response.json();
+  if(!Array.isArray(data.tasks))throw new Error('Missing tasks.');
+  return data.tasks;
 }
 
-// ─────────────────────────────────────────────
-// RENDER TODAY TAB
-// ─────────────────────────────────────────────
+async function loadTodayTasks(){
+  const error=document.getElementById('checklistError');
+  error.hidden=true;
+  const now=new Date();
+  try{
+    const tasks=await getTasksForDate(fitcoreDay(now));
+    const planned=getEffectivePlan()?.[getTodayDayName()]||[];
+    todayTasks=!tasks.length&&planned.length?await saveChecklist(planned,'seed',now):tasks;
+    renderTodayTab();
+    updateSidebarMetrics();
+    updateRightPanel();
+  }catch{
+    error.hidden=false;
+  }
+}
+
 function renderTodayTab(){
   const plan=getEffectivePlan();
   const hasPlan=plan!==null;
@@ -594,13 +589,12 @@ function renderTodayTab(){
   const notice=document.getElementById('noPlanNotice');
   const section=document.getElementById('todaySection');
   const dateEl=document.getElementById('todayDateBadge');
-  if(!hasPlan&&!hasTasks){notice.style.display='block';section.style.display='none';return;}
-  notice.style.display='none';section.style.display='flex';
+  section.style.display='flex';
+  notice.style.display=hasPlan||hasTasks?'none':'block';
+  document.getElementById('workoutChecklistCard').hidden=!hasPlan&&!hasTasks;
   dateEl.textContent=new Date().toLocaleDateString('en',{weekday:'long',month:'short',day:'numeric'});
   const todayName=getTodayDayName();
-  currentDType='general';
-  if(hasTasks)currentDType=todayTasks[0].day_type||'general';
-  else if(plan&&plan[todayName])currentDType=plan[todayName][0]?.day_type||'general';
+  currentDType=dayTypeOf(todayTasks[0]?.day_type||plan?.[todayName]?.[0]?.day_type);
   // Chip
   const chip=document.getElementById('todayDayChip');
   chip.innerHTML=`<div class="day-chip ${currentDType}">${currentDType.toUpperCase()} DAY</div>`;
@@ -614,16 +608,18 @@ function renderChecklist(){
   const el=document.getElementById('todayChecklist');el.innerHTML='';
   if(!todayTasks.length){
     if(currentDType==='rest')el.innerHTML='<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:13.5px;line-height:1.8;">🧘 <strong style="color:var(--text)">Rest Day</strong><br>Let your muscles recover. Light stretching or a walk is great.</div>';
-    else el.innerHTML='<div style="color:var(--text-muted);font-size:13px;padding:8px 0;">No exercises yet. Add custom tasks above or <a href="workout.html" style="color:var(--blue-mid)">regenerate your plan</a>.</div>';
+    else el.innerHTML='<div style="color:var(--text-muted);font-size:13px;padding:8px 0;">No exercises yet. Add custom tasks below or <a href="workout.html" style="color:var(--blue-mid)">regenerate your plan</a>.</div>';
     updateTodayProgress(0,0);return;
   }
-  const today2=todayStr();
   todayTasks.forEach(task=>{
-    const isPast=task._date&&task._date!==today2;
-    const item=document.createElement('div');item.className='task-item'+(task.completed?' done':'')+(isPast?' locked':'');item.dataset.id=task.id;
-    const badge=task.badge||task.day_type||'workout';
-    item.innerHTML=`<div class="task-checkbox"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span class="task-text">${escHtml(task.task_text)}</span><span class="task-badge ${badge}">${badge}</span>${isPast?'<span title="Past workouts are locked">🔒</span>':''}`;
-    if(!isPast)item.addEventListener('click',()=>toggleTask(task,item));
+    const item=document.createElement('button');
+    item.type='button';
+    item.className='task-item'+(task.completed?' done':'');
+    item.dataset.id=task.id;
+    item.setAttribute('aria-pressed',String(Boolean(task.completed)));
+    const badge=['workout','rest','diet','cardio','water'].includes(task.badge)?task.badge:'workout';
+    item.innerHTML=`<span class="task-checkbox"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></span><span class="task-text">${escHtml(task.task_text)}</span><span class="task-badge ${badge}">${badge}</span>`;
+    item.addEventListener('click',()=>toggleTask(task,item));
     el.appendChild(item);
   });
   updateTodayProgress(todayTasks.filter(t=>t.completed).length,todayTasks.length);
@@ -636,27 +632,56 @@ function updateTodayProgress(done,total){
   if(pctEl){pctEl.textContent=p+'%';pctEl.className='pbar-pct'+(p===100?' great':p>=70?' good':p>=40?' fair':' low');}
   if(fillEl)fillEl.style.width=p+'%';
   updateSidebarMetrics();
-  if(total>0&&done===total)fetchAIFeedback();
+  if(!total||done!==total)document.getElementById('aiFeedback').style.display='none';
 }
 
-async function toggleTask(taskObj,itemEl){
-  const newState=!taskObj.completed;taskObj.completed=newState?1:0;
-  itemEl.classList.toggle('done',newState);
-  setLocalCompletion(todayStr(),taskObj.id,newState);
-  updateTodayProgress(todayTasks.filter(t=>t.completed).length,todayTasks.length);
-  try{await fitcoreFetch(`${BACKEND}/tasks/update`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),task_id:taskObj.id,completed:newState})});}catch{}
+function setChecklistBusy(busy){
+  checklistBusy=busy;
+  document.querySelectorAll('#todayChecklist button,#addTaskBtn').forEach(btn=>btn.disabled=busy);
+}
+
+async function toggleTask(task,item){
+  if(checklistBusy)return;
+  setChecklistBusy(true);
+  try{
+    const completed=!task.completed;
+    const response=await fitcoreFetch(BACKEND+'/tasks/update',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({task_id:task.id,completed,utc_offset_minutes:-new Date().getTimezoneOffset()})
+    });
+    if(!response.ok)throw new Error();
+    task.completed=completed;
+    item.classList.toggle('done',completed);
+    item.setAttribute('aria-pressed',String(completed));
+    const done=todayTasks.filter(t=>t.completed).length;
+    updateTodayProgress(done,todayTasks.length);
+    updateRightPanel();
+    if(done===todayTasks.length)fetchAIFeedback();
+  }catch{
+    showToast('Could not update that task. Reload or try again.','error');
+  }finally{
+    setChecklistBusy(false);
+  }
 }
 
 async function addCustomTask(){
-  const txt=(document.getElementById('customTaskInput').value||'').trim();
-  const type=document.getElementById('customTaskType').value;
-  if(!txt){showToast('Please enter a task description.','error');return;}
+  if(checklistBusy)return;
+  const input=document.getElementById('customTaskInput');
+  const text=input.value.trim();
+  const badge=document.getElementById('customTaskType').value;
+  if(!text){showToast('Please enter a task description.','error');return;}
+  setChecklistBusy(true);
   try{
-    await fitcoreFetch(`${BACKEND}/tasks`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),tasks:[{task_text:txt,day_type:currentDType||'general',badge:type}]})});
-  }catch{}
-  document.getElementById('customTaskInput').value='';
-  await loadTodayTasks();
-  showToast('Task added!','success');
+    todayTasks=await saveChecklist([{task_text:text,day_type:currentDType,badge}],'custom');
+    if(input.value.trim()===text)input.value='';
+    renderTodayTab();
+    updateRightPanel();
+    showToast('Task saved!','success');
+  }catch{
+    showToast('Could not save your task. Please try again.','error');
+  }finally{
+    setChecklistBusy(false);
+  }
 }
 
 async function fetchAIFeedback(){
@@ -688,7 +713,7 @@ function updateRightPanel(){
   }else{
     const cm={push:'var(--push)',pull:'var(--pull)',legs:'var(--legs)',core:'var(--core)',rest:'var(--rest)',general:'var(--general)'};
     const tm={push:'Push',pull:'Pull',legs:'Legs',core:'Core',rest:'Rest',general:'Gen'};
-    el.innerHTML=`<strong style="color:var(--lime-dark)">✓ Plan Active</strong>`+FULL_DAYS.map(d=>{const tasks=plan[d]||[];const type=tasks.length?tasks[0].day_type:'rest';const cap=d.charAt(0).toUpperCase()+d.slice(1,3);return`<div class="rp-week-row"><span class="rp-week-day">${cap}</span><span class="rp-week-type" style="color:${cm[type]}">${tm[type]||type}</span></div>`;}).join('');
+    el.innerHTML=`<strong style="color:var(--lime-dark)">✓ Plan Active</strong>`+FULL_DAYS.map(d=>{const tasks=plan[d]||[];const type=tasks.length?dayTypeOf(tasks[0].day_type):'rest';const cap=d.charAt(0).toUpperCase()+d.slice(1,3);return`<div class="rp-week-row"><span class="rp-week-day">${cap}</span><span class="rp-week-type" style="color:${cm[type]}">${tm[type]||type}</span></div>`;}).join('');
   }
   const done=todayTasks.filter(t=>t.completed).length;const total=todayTasks.length;
   const rpInfo=document.getElementById('rpTodayInfo');
@@ -700,44 +725,60 @@ function updateRightPanel(){
 // ─────────────────────────────────────────────
 async function loadWeeklyView(){
   const weekDays=getDaysOfCurrentWeek();const today=todayStr();const plan=getEffectivePlan();
-  const cm={push:'var(--push)',pull:'var(--pull)',legs:'var(--legs)',core:'var(--core)',rest:'var(--rest)',general:'var(--general)'};
-  let histByDate={};
+  document.getElementById('dayPreviewCard').style.display='none';
+  const histByDate={};
   try{
-    const res=await fitcoreFetch(`${BACKEND}/tasks/history?user_id=${getUserId()}`);
-    if(res.ok){const data=await res.json();(data.weekly_days||[]).forEach(r=>{histByDate[r.date]={done:r.done||0,total:r.total||0,day_type:r.day_type};});
-    renderDtypeBreakdown(data.by_day_type||[]);renderLineChart(data.by_date||[]);renderBarChart(data.by_day_type||[]);}
-  }catch{}
+    const res=await fitcoreFetch(BACKEND+'/tasks/history');
+    if(!res.ok)throw new Error();
+    const data=await res.json();
+    (data.weekly_days||[]).forEach(r=>{histByDate[r.date]=r;});
+    renderDtypeBreakdown(data.by_day_type||[]);
+    if(window.Chart){renderLineChart(data.by_date||[]);renderBarChart(data.by_day_type||[]);}
+  }catch{
+    showToast('Could not load workout history. Try again.','error');
+    return;
+  }
   document.getElementById('weekBadge').textContent='Week '+getWeekNumber();
   const grid=document.getElementById('weekGrid');grid.innerHTML='';
   weekDays.forEach((dateStr,i)=>{
     const dayName=FULL_DAYS[i];const isToday=dateStr===today;const hist=histByDate[dateStr];
-    let dayType='general';
-    if(hist&&hist.day_type)dayType=hist.day_type;
-    else if(plan&&plan[dayName]&&plan[dayName].length)dayType=plan[dayName][0].day_type||'general';
+    const dayType=dayTypeOf(hist?.day_type||plan?.[dayName]?.[0]?.day_type);
     const done=hist?hist.done:0;const total=hist?hist.total:0;const p=total>0?Math.round((done/total)*100):null;
     const card=document.createElement('div');card.className='week-card'+(isToday?' today':'');
     card.innerHTML=`<div class="wc-day">${DAY_ABB[i]}</div><div class="wc-type ${dayType}">${dayType}</div><div class="wc-pct">${p!==null?p+'%':'—'}</div><div class="wc-tasks">${total>0?`${done}/${total}`:(isToday?'today':'—')}</div><div class="wc-mini-bar"><div class="wc-mini-fill" style="width:${p||0}%"></div></div>`;
-    card.addEventListener('click',()=>{document.querySelectorAll('.week-card').forEach(c=>c.classList.remove('selected'));card.classList.add('selected');previewDay(FULL_DAYS[i],dayType,plan,hist);});
+    card.addEventListener('click',()=>{document.querySelectorAll('.week-card').forEach(c=>c.classList.remove('selected'));card.classList.add('selected');previewDay(dateStr,dayName,dayType,plan,hist);});
     grid.appendChild(card);
   });
 }
 
-function previewDay(dayName,dayType,plan,hist){
+async function previewDay(date,dayName,dayType,plan,hist){
   const card=document.getElementById('dayPreviewCard');const title=document.getElementById('dayPreviewTitle');const content=document.getElementById('dayPreviewContent');
   const cm={push:'var(--push)',pull:'var(--pull)',legs:'var(--legs)',core:'var(--core)',rest:'var(--rest)',general:'var(--general)'};
   const cap=dayName.charAt(0).toUpperCase()+dayName.slice(1);
   title.innerHTML=`${cap.toUpperCase()} <span style="color:${cm[dayType]||'var(--blue-mid)'};font-size:12px;font-family:var(--font-mono)">· ${dayType.toUpperCase()} DAY</span>`;
-  const tasks=plan&&plan[dayName]?plan[dayName]:[];
+  card.style.display='block';
+  card.dataset.date=date;
+  let tasks=plan?.[dayName]||[];
+  if(hist?.total){
+    content.textContent='Loading tasks…';
+    try{
+      tasks=await getTasksForDate(date);
+    }catch{
+      if(card.dataset.date===date)content.textContent='Could not load tasks. Select the day again to retry.';
+      return;
+    }
+    if(card.dataset.date!==date)return;
+  }
   if(!tasks.length){content.innerHTML=`<div style="color:var(--text-muted);font-size:13px;padding:8px 0">${dayType==='rest'?'🧘 Rest day — focus on recovery and mobility.':'No exercises found for this day.'}</div>`;}
-  else{content.innerHTML=tasks.map(t=>`<div class="dp-exercise"><div class="dp-dot"></div><span>${escHtml(t.task_text)}</span></div>`).join('');}
-  card.style.display='block';card.scrollIntoView({behavior:'smooth',block:'nearest'});
+  else{content.innerHTML=tasks.map(t=>`<div class="dp-exercise"><div class="dp-dot"></div><span>${t.completed?"✓ ":""}${escHtml(t.task_text)}</span></div>`).join('');}
+  card.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 
 function renderDtypeBreakdown(byDayType){
   const el=document.getElementById('dtypeBreakdown');
   if(!byDayType||!byDayType.length){el.innerHTML='<div style="color:var(--text-muted);font-size:13px;">No history yet.</div>';return;}
   const cm={push:'var(--push)',pull:'var(--pull)',legs:'var(--legs)',core:'var(--core)',rest:'var(--rest)',general:'var(--general)'};
-  el.innerHTML=byDayType.map(r=>{const c=cm[r.day_type]||'var(--blue-mid)';return`<div class="dtype-row"><div class="dtype-header"><span class="dtype-name" style="color:${c}">${r.day_type}</span><span class="dtype-stats">${r.pct}% avg · ${r.total_tasks} tasks</span></div><div class="pbar-track"><div class="pbar-fill" style="width:${r.pct}%;background:${c}"></div></div></div>`;}).join('');
+  el.innerHTML=byDayType.map(r=>{const c=cm[r.day_type]||'var(--blue-mid)';return`<div class="dtype-row"><div class="dtype-header"><span class="dtype-name" style="color:${c}">${dayTypeOf(r.day_type)}</span><span class="dtype-stats">${r.pct}% avg · ${r.total_tasks} tasks</span></div><div class="pbar-track"><div class="pbar-fill" style="width:${r.pct}%;background:${c}"></div></div></div>`;}).join('');
 }
 
 // ─────────────────────────────────────────────
@@ -761,7 +802,14 @@ function renderBarChart(byDayType){
 }
 
 async function loadWeightData(){
-  try{const res=await fitcoreFetch(`${BACKEND}/progress?user_id=${getUserId()}`);if(!res.ok)return;const data=await res.json();const records=data.progress||[];renderWeightHistory(records);renderWeightTrendChart(records);prefillWeightToday(records);}catch{}
+  try{
+    const res=await fitcoreFetch(BACKEND+'/progress');
+    if(!res.ok)throw new Error();
+    const records=(await res.json()).progress||[];
+    renderWeightHistory(records);
+    prefillWeightToday(records);
+    if(window.Chart)renderWeightTrendChart(records);
+  }catch{showToast('Could not load weight history. Please try again.','error');}
 }
 function prefillWeightToday(records){const r=records.find(r=>r.date===todayStr());if(r){document.getElementById('weightInput').value=r.weight||'';document.getElementById('workoutCheck').checked=!!r.workout_done;}}
 function renderWeightHistory(records){
@@ -771,7 +819,7 @@ function renderWeightHistory(records){
     const isToday=r.date===today;const prev=arr[i+1];let chHtml='';
     if(prev&&prev.weight!=null&&r.weight!=null){const diff=(r.weight-prev.weight).toFixed(1);const cls=diff>0?'up':diff<0?'down':'same';const sign=diff>0?'+':'';chHtml=`<span class="we-change ${cls}">${sign}${diff}kg</span>`;}
     const div=document.createElement('div');div.className='weight-entry'+(isToday?' today-entry':'');
-    div.innerHTML=`<div><span class="we-date">${formatDateShort(r.date)}</span>${isToday?'<span class="we-today-badge">TODAY</span>':''}</div><div style="display:flex;align-items:baseline;gap:4px;"><span class="we-weight">${r.weight!=null?r.weight:'—'}</span><span class="we-unit">kg</span></div>${chHtml}<span class="we-workout">${r.workout_done?'✅':'❌'}</span>`;
+    div.innerHTML=`<div><span class="we-date">${formatDateShort(r.date)}</span>${isToday?'<span class="we-today-badge">TODAY</span>':''}</div><div style="display:flex;align-items:baseline;gap:4px;"><span class="we-weight">${r.weight!=null?Number(r.weight):'—'}</span><span class="we-unit">kg</span></div>${chHtml}<span class="we-workout">${r.workout_done?'✅':'❌'}</span>`;
     el.appendChild(div);
   });
 }
@@ -787,14 +835,11 @@ async function saveWeight(){
   const weight=parseFloat(document.getElementById('weightInput').value);const workout=document.getElementById('workoutCheck').checked;
   if(isNaN(weight)||weight<=0){showSaveStatus('Enter a valid weight.','error');return;}
   try{
-    const res=await fitcoreFetch(`${BACKEND}/progress`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:getUserId(),weight,workout_done:workout})});
+    const res=await fitcoreFetch(BACKEND+'/progress',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({date:todayStr(),weight,workout_done:workout})
+    });
     if(!res.ok)throw new Error();
-    // Also push to Supabase via backend
-    try{
-      const sb=getSupabase();if(sb){
-        await sb.from('progress').upsert({user_id:getUserId(),date:todayStr(),weight,workout_done:workout},{onConflict:'user_id,date'});
-      }
-    }catch{}
     showSaveStatus('Saved ✓','success');await loadWeightData();
   }catch{showSaveStatus('Failed — check connection.','error');}
 }
@@ -815,7 +860,6 @@ function switchTab(id,btn){
 // ─────────────────────────────────────────────
 // UTILS
 // ─────────────────────────────────────────────
-function escHtml(t){return(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function parseMd(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\*(.+?)\*/g,'<em>$1</em>').replace(/^\s*[-*] (.+)$/gm,'<li>$1</li>').replace(/(<li>[\s\S]*?<\/li>\n?)+/g,m=>`<ul style="padding-left:16px;margin:4px 0">${m}</ul>`).replace(/\n(?!<)/g,'<br>');}
 let _tt=null;
 function showToast(msg,type=''){const ex=document.querySelector('.toast');if(ex)ex.remove();const t=document.createElement('div');t.className='toast '+type;t.textContent=msg;document.body.appendChild(t);clearTimeout(_tt);_tt=setTimeout(()=>t.remove(),4000);}
@@ -825,13 +869,12 @@ function showToast(msg,type=''){const ex=document.querySelector('.toast');if(ex)
 // ─────────────────────────────────────────────
 // ── STREAK LOGIC ─────────────────────────────
 const STREAK_KEY='fitcore_streak_v1';
-function getTodayStr2(){return new Date().toISOString().slice(0,10);}
 function loadAndRenderStreak(){
   let sd={count:0,lastDate:null};
   try{const r=fitcoreState.getItem(STREAK_KEY);if(r)sd=JSON.parse(r);}catch{}
-  const today=getTodayStr2();
+  const today=todayStr();
   const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);
-  const yStr=yesterday.toISOString().slice(0,10);
+  const yStr=fitcoreDay(yesterday);
   let count=sd.count||0;
   const visitedToday=sd.lastDate===today;
   if(!visitedToday){
@@ -851,24 +894,12 @@ function loadAndRenderStreak(){
   }
 }
 
-// ── PAST DAY LOCK ─────────────────────────────
-// Tasks from past dates cannot be edited
-function isToday(dateStr){return dateStr===getTodayStr2();}
-// We pass date into toggleTask — if not today, block
-async function toggleTaskSafe(taskObj,itemEl,dateStr){
-  if(dateStr&&!isToday(dateStr)){
-    showToast('Past workouts cannot be edited.','error');return;
-  }
-  await toggleTask(taskObj,itemEl);
-}
-
 (async function init(){
   const ok=await initAuth();if(!ok)return;
   renderProfileBtn();
   loadAndRenderStreak();
   document.getElementById('sbWeek').textContent='W'+getWeekNumber();
   await loadTodayTasks();
-  updateRightPanel();
 })();
 </script>
 </body>
