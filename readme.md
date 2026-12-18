@@ -1,20 +1,14 @@
 # 🧠 FITCORE.AI
 
-### Smart Fitness & Wellness Assistant
+Fitcore brings workouts, nutrition, progress and AI coaching into a single dashboard. Sign in with Google or email, set a training goal, then build a plan or add exercises yourself.
 
-FITCORE.AI is a chatbot-based fitness and wellness assistant designed to help users maintain a healthy lifestyle by providing guidance on workouts, diet, and mental well-being in an interactive way.
+## Features
 
----
-
-## 🚀 Features
-
-* 💬 Chat-based interaction
-* 🏋️ Fitness and workout guidance
-* 🥗 Basic diet and wellness suggestions
-* ⚡ Fast and responsive system
-* 🌐 Deployed on cloud
-
----
+* Workouts shows your saved goal. Select it to edit your profile. Changing a goal keeps the current plan until you generate a new one.
+* Mark exercises complete or add your own. The checklist follows your local calendar.
+* Record meals, hydration, nutrition targets and weigh-ins. Review completed workouts and weight trends in Progress.
+* Open AI Coach to switch topics. Wellness also links to the mood log and journal.
+* Open the bottom profile shortcut to change dark mode in Settings or sign out.
 
 ## 🛠️ Tech Stack
 
@@ -26,20 +20,17 @@ FITCORE.AI is a chatbot-based fitness and wellness assistant designed to help us
 
 ---
 
-## 📌 How It Works
-
-1. User enters a query related to fitness or wellness
-2. The system processes the request
-3. Generates a structured response
-4. Displays the response in chat format
-
----
-
 ## 📂 Project Structure
 
 ```
 fitcore-ai/
 ├── app.html                  Signed-in browser session and navigation
+├── auth.html                 Email and Google sign-in and password recovery
+├── profile-setup.html        Onboarding and profile editing
+├── fitcore-app.js            Signed-in screens and interactions
+├── fitcore-ui.js             Shared branding, icons, goals and theme
+├── fitcore-plans.js          Weekly plan generation and validation
+├── fitcore.css               Responsive layout and reduced-motion styles
 ├── app.py                    Flask API
 ├── schema.sql                Supabase tables and account ownership policies
 └── SUPABASE_SETUP.md         Database, sign-in and callback setup
@@ -82,13 +73,15 @@ Supabase verifies the member session and restricts every private table to its ow
 
 The app stores a shared login session in browser site storage. Any app published on the same origin shares the browser security boundary. Keep untrusted sites on a separate origin. Sign out after using a shared device. Mood notes are saved privately and no longer sent automatically to AI chat. Chat messages and relevant profile information go to Groq when using AI features.
 
-Private API requests require a bearer token. Each server worker limits AI calls to 15 per account per minute. Private responses disable caching. The browser restricts executable scripts and checks the integrity of the two pinned external libraries.
+Private API requests require a bearer token. Each server worker limits AI calls to 15 per account per minute. Private responses disable caching. The browser restricts executable scripts and checks the integrity of the pinned external scripts.
 
 ### Development checks
 
 After changing an inline script or switching the API or Supabase URL in `public-config.json`, run `python security_policy.py --write` to refresh the browser policy. For a different deployment origin, also update `ALLOWED_ORIGINS` in `app.py` and the sign-in callback settings. Apply `schema.sql` before updating the API.
 
-Run `python -m unittest discover -s tests` and `node --test tests/auth.test.cjs`. Both suites use synthetic accounts. The Python suite also verifies the script hashes on all screens.
+Run `python -m unittest discover -s tests` and `node --test tests/auth.test.cjs tests/plans.test.cjs`. These tests use synthetic data. The Python suite also verifies the script hashes on all screens.
+
+Run `node tests/frontend.cjs` with Playwright and Chrome available. This test intercepts all browser requests and uses a simulated account, so it can exercise signup, failed saves, cross-tab sign-out, phone layouts and account data without connecting to production.
 
 ---
 
@@ -98,22 +91,9 @@ Open [Fitcore on GitHub Pages](https://anmol4903q.github.io/Fitcore.ai/). The Fl
 
 ---
 
-## ⚠️ Limitations
+## Limitations
 
-* Basic user interaction system
-* Limited scalability
-* Depends on external AI service
-
----
-
-## 🔮 Future Improvements
-
-* Improved UI/UX
-* Mobile app version
-* Advanced personalization features
-* Integration with fitness tracking devices
-
----
+AI chat and plan generation require the configured model service. You can skip plan generation during setup and use a manual checklist. Some settings and daily logs use a per-tab working copy. Reload a second tab to see updates from the first.
 
 ## 🙌 Acknowledgment
 

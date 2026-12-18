@@ -2,15 +2,38 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-qcaxZqsPFAdRblJsw69jqIXW1WD7ixULbuEreUT0d1xGdLu+ThYzi6Iob4K4door' 'sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ' 'sha384-WmVUcZsE5O+UZs+oYoEXVFNOTJknYYyfkMEYrGlcq7XsFPRyL2ePsb7e2N/Ksf1k'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="referrer" content="no-referrer">
-  <title>Fitcore.ai</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-qcaxZqsPFAdRblJsw69jqIXW1WD7ixULbuEreUT0d1xGdLu+ThYzi6Iob4K4door' 'sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ' 'sha384-AMppE3VcFIjLqnuIe9JXA5s3aQOmDYNKKcXroeylPrnsYAxD4a7CM1GePeZCT5OM'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="logo.png">
+<title>Fitcore.ai | Workouts, Nutrition &amp; Progress</title>
+<meta name="description" content="Plan workouts, log meals and water, and follow your progress in one fitness dashboard.">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b1220">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://anmol4903q.github.io/Fitcore.ai/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Fitcore.ai">
+<meta property="og:title" content="Fitcore.ai | Workouts, Nutrition &amp; Progress">
+<meta property="og:description" content="Plan workouts, log meals and water, and follow your progress in one fitness dashboard.">
+<meta property="og:url" content="https://anmol4903q.github.io/Fitcore.ai/">
+<meta property="og:image" content="https://anmol4903q.github.io/Fitcore.ai/Fitcore-Preview.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Fitcore.ai. Your fitness dashboard. Plan workouts, log meals and track your progress.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Fitcore.ai | Workouts, Nutrition &amp; Progress">
+<meta name="twitter:description" content="Plan workouts, log meals and water, and follow your progress in one fitness dashboard.">
+<meta name="twitter:image" content="https://anmol4903q.github.io/Fitcore.ai/Fitcore-Preview.png">
+<meta name="twitter:image:alt" content="Fitcore.ai. Your fitness dashboard. Plan workouts, log meals and track your progress.">
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; color: #142035; background: #f4f7ff; font: 16px/1.5 system-ui,sans-serif; }
     #status { padding: 2rem; }
-    #screen { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: white; }
+    #screen { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+    @media (prefers-color-scheme: dark) { body { background: #0b1220; color: #f0f5ff; } }
     #sync-alert { position: fixed; z-index: 1; bottom: 1rem; left: 1rem; padding: .7rem 1rem; background: #fff5d9; color: #35290c; border: 1px solid #8e7133; }
     button { font: inherit; cursor: pointer; }
   </style>
@@ -29,11 +52,12 @@
       document.body.replaceChildren('Open Fitcore directly in its own tab.');
       throw new Error('Embedded sign-in is disabled.');
     }
-    const pages = new Set(['auth.html', 'index.html', 'profile-setup.html', 'workout.html', 'diet.html', 'mental.html', 'progress.html']);
+    const pages = new Set(['auth.html', 'index.html', 'profile-setup.html', 'workout.html', 'diet.html', 'mental.html', 'progress.html', 'coach.html', 'profile.html']);
     const query = new URLSearchParams(location.search);
     const requested = pages.has(query.get('page')) ? query.get('page') : 'index.html';
     let destination = requested === 'auth.html' ? 'index.html' : requested;
     if (query.get('setup') === '1') destination = 'profile-setup.html';
+    if (destination === 'profile-setup.html' && query.get('edit') === '1') destination += '?edit=1';
     window.fitcoreDestination = () => {
       const next = destination;
       destination = 'index.html';
@@ -63,6 +87,9 @@
       url.search = '';
       url.hash = '';
       url.searchParams.set('page', page);
+      if (page === 'profile-setup.html' && new URLSearchParams(frame.contentWindow.location.search).get('edit') === '1') {
+        url.searchParams.set('edit', '1');
+      }
       history.replaceState(null, '', url);
     });
     (async () => {

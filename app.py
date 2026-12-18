@@ -270,19 +270,21 @@ def valid_food(items):
 # PROFILE HELPERS
 # ══════════════════════════════════════════════════════════════
 def get_profile(user_id: str) -> dict:
-    try:
-        res = sb().table("user_profile") \
-            .select("profile_data") \
-            .eq("user_id", user_id) \
-            .single() \
-            .execute()
-        if res.data and res.data.get("profile_data"):
-            pd = res.data["profile_data"]
-            profile = json.loads(pd) if isinstance(pd, str) else pd
-            return profile if isinstance(profile, dict) else {}
-    except Exception:
-        pass
-    return {}
+    # A successful empty query is the only first-run signal. Transport errors
+    # must reach the 503 handler so we never replace a profile after a timeout.
+    rows = sb().table("user_profile") \
+        .select("profile_data") \
+        .eq("user_id", user_id) \
+        .limit(1) \
+        .execute().data
+    if rows == []:
+        return {}
+    data = rows[0]["profile_data"]
+    profile = json.loads(data) if isinstance(data, str) else data
+    if not isinstance(profile, dict):
+        raise ValueError("Invalid profile record")
+    return profile
+
 
 def build_profile_context(user_id: str) -> str:
     """Build member-provided context for the user message."""
