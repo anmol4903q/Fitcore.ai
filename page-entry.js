@@ -9,7 +9,7 @@
     const shell = new URL('app.html', location.href);
     const query = new URLSearchParams(location.search);
     shell.searchParams.set('page', page);
-    for (const key of ['setup', 'recovery', 'code', 'error', 'error_code', 'error_description']) {
+    for (const key of ['setup', 'edit', 'recovery', 'code', 'error', 'error_code', 'error_description']) {
       if (query.has(key)) shell.searchParams.set(key, query.get(key));
     }
     shell.hash = location.hash;

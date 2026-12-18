@@ -164,13 +164,26 @@ class SessionTests(unittest.TestCase):
     def test_profile_query_is_scoped_to_verified_identity(self):
         scoped_db = Mock()
         query = scoped_db.table.return_value.select.return_value.eq
-        query.return_value.single.return_value.execute.return_value = SimpleNamespace(
-            data={"profile_data": {"nickname": "Member"}}
+        query.return_value.limit.return_value.execute.return_value = SimpleNamespace(
+            data=[{"profile_data": {"nickname": "Member"}}]
         )
         with patch.object(service, "SyncPostgrestClient", return_value=scoped_db):
             response = self.client.get("/profile/load", headers={"Authorization": "Bearer synthetic"})
         self.assertEqual(response.get_json(), {"profile": {"nickname": "Member"}})
         query.assert_called_once_with("user_id", self.user_id)
+
+    def test_profile_load_distinguishes_timeout_from_new_member(self):
+        database = Mock()
+        read = database.table.return_value.select.return_value.eq.return_value.limit.return_value.execute
+        read.side_effect = [httpx.ConnectError("private details"), SimpleNamespace(data=[])]
+        headers = {"Authorization": "Bearer synthetic"}
+        with patch.object(service, "SyncPostgrestClient", return_value=database):
+            failed = self.client.get("/profile/load", headers=headers)
+            self.assertEqual(failed.status_code, 503)
+            self.assertNotIn("profile", failed.get_json())
+            self.assertNotIn("private details", failed.get_data(as_text=True))
+            first_run = self.client.get("/profile/load", headers=headers)
+            self.assertEqual(first_run.get_json(), {"profile": {}})
 
     def test_untrusted_browser_origin_and_protected_response_headers(self):
         url = "/profile/load"
