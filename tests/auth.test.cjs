@@ -182,3 +182,30 @@ test('a pending sign-out or old page cannot act on the next account', async () =
   await page().fitcoreFetch(privateUrl);
   assert.deepEqual(requests.filter(r => r.url === privateUrl), [{ url: privateUrl, token: 'Bearer synthetic-bob' }]);
 });
+
+test('only the configured API receives a bearer token and third-party avatars are ignored', async () => {
+  const { win, auth, select, requests } = shell();
+  auth.getUser = async () => ({ data: { user: {
+    id: 'alice', email: 'member@example.test',
+    user_metadata: { full_name: 'Member', picture: 'https://other.example.test/image' }
+  } } });
+  await select('alice');
+  assert.equal(win.getLocalAuth().picture, null);
+  await assert.rejects(win.fitcoreFetch('https://other.example.test/progress'));
+  assert.ok(requests.every(r => new URL(r.url).origin === backend));
+});
+
+test('notes and names are rendered as text and workout styles are predefined', () => {
+  const win = {
+    location: new URL('https://fitcore.example.test/mental.html'),
+    parent: { FitcoreShell: true, FitcoreAuth: { getIdentity: () => ({uid: 'alice'}), isRecovering: () => false } },
+    addEventListener() {}
+  };
+  const document = { documentElement: { setAttribute() {} }, addEventListener() {} };
+  vm.runInNewContext(readFileSync(path.join(__dirname, '..', 'page-entry.js'), 'utf8'), {window: win, location: win.location, document});
+  assert.equal(win.escHtml(`O'Brien & <em>"rest"</em>`), 'O&#39;Brien &amp; &lt;em&gt;&quot;rest&quot;&lt;/em&gt;');
+  assert.equal(win.dayTypeOf('other'), 'general');
+  assert.equal(win.dayTypeOf('legs'), 'legs');
+  const wellness = readFileSync(path.join(__dirname, '..', 'mental.html'), 'utf8');
+  assert.match(wellness, /escHtml\(e\.note\|\|e\.label\)/);
+});

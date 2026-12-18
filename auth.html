@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-2Duyn+ZyuUunkB+jowSbYoEM5O7Ndw4msZxTiSqtNr0uTXD9d+4OiZxgWfiLZeHG'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
 <meta name="referrer" content="no-referrer">
 <script src="page-entry.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -325,8 +326,7 @@ body{
   <div class="left-content">
     <!-- Logo -->
     <div class="logo-img-wrap">
-      <img src="logo.png" alt="FITCORE.AI"
-           onerror="this.style.display='none';document.getElementById('fallbackLogo').style.display='flex'">
+      <img src="logo.png" alt="FITCORE.AI" data-fallback="fallbackLogo">
       <div id="fallbackLogo" style="display:none;" class="logo-fallback-box">
         <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round">
           <path d="M6 4v16M18 4v16M3 8h4M17 8h4M3 16h4M17 16h4"/>
@@ -385,8 +385,7 @@ body{
     <!-- Small logo -->
     <div class="right-logo">
       <div class="right-logo-icon">
-        <img src="logo.png" alt="FC"
-             onerror="this.parentElement.innerHTML='<div style=\'width:36px;height:36px;background:linear-gradient(135deg,#0066FF,#00C8FF);border-radius:10px;display:flex;align-items:center;justify-content:center;\'><svg width=\'18\' height=\'18\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'white\' stroke-width=\'2\' stroke-linecap=\'round\'><path d=\'M6 4v16M18 4v16M3 8h4M17 8h4M3 16h4M17 16h4\'/></svg></div>'">
+        <img src="logo.png" alt="FC">
       </div>
       <div class="right-logo-text">FITCORE<span>.AI</span></div>
     </div>
@@ -396,12 +395,12 @@ body{
 
     <!-- Tab switcher -->
     <div class="tab-row">
-      <button class="tab-btn active" id="tabLogin" onclick="switchTab('login')">Sign In</button>
-      <button class="tab-btn" id="tabRegister" onclick="switchTab('register')">Create Account</button>
+      <button class="tab-btn active" id="tabLogin" data-action="switchTab" data-arg="login">Sign In</button>
+      <button class="tab-btn" id="tabRegister" data-action="switchTab" data-arg="register">Create Account</button>
     </div>
 
     <!-- Google SSO -->
-    <button class="google-btn" onclick="handleGoogle()">
+    <button class="google-btn" data-action="handleGoogle">
       <svg width="20" height="20" viewBox="0 0 24 24">
         <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
         <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
@@ -423,22 +422,22 @@ body{
         <label class="field-label">Email</label>
         <div class="field-wrap">
           <svg class="field-icon" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-          <input type="email" id="loginEmail" class="field-input" placeholder="you@example.com" autocomplete="email" onkeydown="if(event.key==='Enter')doLogin()">
+          <input type="email" id="loginEmail" class="field-input" placeholder="you@example.com" autocomplete="email">
         </div>
       </div>
       <div class="field-group">
         <label class="field-label">Password</label>
         <div class="field-wrap">
           <svg class="field-icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-          <input type="password" id="loginPass" class="field-input" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
-          <button class="pass-toggle" onclick="togglePass('loginPass',this)" type="button">
+          <input type="password" id="loginPass" class="field-input" placeholder="••••••••" autocomplete="current-password">
+          <button class="pass-toggle" data-action="togglePass" data-arg="loginPass" type="button">
             <svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
       </div>
-      <div class="forgot-link"><a href="#" onclick="showForgotPassword(); return false">Forgot password?</a></div>
+      <div class="forgot-link"><a href="#" data-action="showForgotPassword">Forgot password?</a></div>
       <div class="form-error" role="alert" id="loginError"></div>
-      <button class="submit-btn" id="loginBtn" onclick="doLogin()">
+      <button class="submit-btn" id="loginBtn" data-action="doLogin">
         <div class="spinner" id="loginSpinner"></div>
         <span id="loginBtnText">Sign In →</span>
       </button>
@@ -450,22 +449,22 @@ body{
         <label class="field-label">Your Name</label>
         <div class="field-wrap">
           <svg class="field-icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          <input type="text" id="regName" class="field-input" placeholder="e.g. Arjun Singh" autocomplete="name" onkeydown="if(event.key==='Enter')doRegister()">
+          <input type="text" id="regName" maxlength="100" class="field-input" placeholder="e.g. Arjun Singh" autocomplete="name">
         </div>
       </div>
       <div class="field-group">
         <label class="field-label">Email</label>
         <div class="field-wrap">
           <svg class="field-icon" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-          <input type="email" id="regEmail" class="field-input" placeholder="you@example.com" autocomplete="email" onkeydown="if(event.key==='Enter')doRegister()">
+          <input type="email" id="regEmail" class="field-input" placeholder="you@example.com" autocomplete="email">
         </div>
       </div>
       <div class="field-group">
         <label class="field-label">Password</label>
         <div class="field-wrap">
           <svg class="field-icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-          <input type="password" id="regPass" class="field-input" placeholder="Min. 8 characters" autocomplete="new-password" oninput="checkPassStrength(this.value)" onkeydown="if(event.key==='Enter')doRegister()">
-          <button class="pass-toggle" onclick="togglePass('regPass',this)" type="button">
+          <input type="password" id="regPass" class="field-input" placeholder="Min. 8 characters" autocomplete="new-password">
+          <button class="pass-toggle" data-action="togglePass" data-arg="regPass" type="button">
             <svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
@@ -475,14 +474,14 @@ body{
         </div>
       </div>
       <div class="form-error" role="alert" id="regError"></div>
-      <button class="submit-btn lime" id="regBtn" onclick="doRegister()">
+      <button class="submit-btn lime" id="regBtn" data-action="doRegister">
         <div class="spinner" id="regSpinner"></div>
         <span id="regBtnText">Create Account →</span>
       </button>
-      <p class="terms-text">By creating an account, you agree to our <a href="#">Terms</a> and <a href="#">Privacy Policy</a>.</p>
+      <p class="terms-text">Your records are saved in the cloud. Sign out on shared devices. AI chat sends your messages and profile context to Groq.</p>
     </div>
 
-    <form class="form-panel" id="panelRecovery" onsubmit="changePassword(event)">
+    <form class="form-panel" id="panelRecovery">
       <div class="field-group">
         <label class="field-label" for="newPassword">New password</label>
         <input type="password" id="newPassword" class="field-input" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
@@ -502,16 +501,27 @@ body{
       </div>
       <div class="success-title" id="successTitle">You're in! 🎉</div>
       <div class="success-sub" id="successSub">Welcome to FITCORE.AI. Your fitness journey starts now.</div>
-      <button class="go-app-btn" id="goAppBtn" onclick="switchTab('login')">Back to sign in</button>
+      <button class="go-app-btn" id="goAppBtn" data-action="switchTab" data-arg="login">Back to sign in</button>
     </div>
 
     <div class="bottom-hint" id="bottomHint">
-      New to FITCORE? <a href="#" onclick="switchTab('register')">Create a free account →</a>
+      New to FITCORE? <a href="#" data-action="switchTab" data-arg="register">Create a free account →</a>
     </div>
   </div>
 </div>
 
 <script>
+bindActions({
+  doLogin, doRegister, handleGoogle, showForgotPassword, switchTab, togglePass
+});
+document.getElementById('panelRecovery').addEventListener('submit', changePassword);
+document.getElementById('regPass').addEventListener('input', e => checkPassStrength(e.target.value));
+for (const id of ['loginEmail','loginPass','regName','regEmail','regPass']) {
+  document.getElementById(id).addEventListener('keydown', e => {
+    if (e.key === 'Enter') id.startsWith('login') ? doLogin() : doRegister();
+  });
+}
+
 // Check for profile setup param (coming from "Edit Profile" link)
 const authParams = new URLSearchParams(window.location.search);
 const IS_SETUP = authParams.get('setup') === '1';
@@ -536,8 +546,8 @@ function switchTab(tab) {
     ? 'Sign in to continue your fitness journey.'
     : 'Create your free account and start training smarter.';
   document.getElementById('bottomHint').innerHTML = isLogin
-    ? 'New to FITCORE? <a href="#" onclick="switchTab(\'register\')">Create a free account →</a>'
-    : 'Already have an account? <a href="#" onclick="switchTab(\'login\')">Sign in →</a>';
+    ? 'New to FITCORE? <a href="#" data-action="switchTab" data-arg="register">Create a free account →</a>'
+    : 'Already have an account? <a href="#" data-action="switchTab" data-arg="login">Sign in →</a>';
   clearErrors();
 }
 

@@ -119,6 +119,93 @@ ALTER TABLE public.progress ADD COLUMN IF NOT EXISTS workout_done BOOLEAN DEFAUL
 ALTER TABLE public.progress ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 CREATE UNIQUE INDEX IF NOT EXISTS progress_user_id_date_key ON public.progress (user_id, date);
 
+-- Older rows have no source marker. Preserve them when a new plan is generated.
+ALTER TABLE public.tasks ADD COLUMN IF NOT EXISTS is_custom BOOLEAN;
+
+CREATE INDEX IF NOT EXISTS food_log_user_date_idx ON public.food_log (user_id, date);
+CREATE INDEX IF NOT EXISTS journal_user_date_idx ON public.journal (user_id, date);
+CREATE INDEX IF NOT EXISTS messages_user_page_time_idx ON public.messages (user_id, page, created_at DESC);
+
+CREATE OR REPLACE FUNCTION public.fitcore_save_tasks(p_day date, p_items jsonb, p_mode text)
+RETURNS SETOF public.tasks
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
+AS $$
+DECLARE
+  member_id uuid := auth.uid();
+BEGIN
+  IF member_id IS NULL OR p_day IS NULL OR p_mode IS NULL OR
+     p_mode NOT IN ('custom', 'plan', 'seed') OR
+     jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR jsonb_array_length(p_items) = 0 THEN
+    RAISE EXCEPTION 'Invalid checklist' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_items) item
+             WHERE nullif(btrim(item->>'task_text'), '') IS NULL) THEN
+    RAISE EXCEPTION 'Missing task description' USING ERRCODE = '22023';
+  END IF;
+
+  -- Serialize plan refreshes and manual additions for just this member and date.
+  PERFORM pg_advisory_xact_lock(hashtext(member_id::text), p_day - date '2000-01-01');
+  IF p_mode = 'plan' THEN
+    DELETE FROM public.tasks t
+    WHERE t.user_id = member_id AND t.date = p_day AND t.is_custom IS FALSE
+      AND NOT t.completed AND NOT EXISTS (
+        SELECT FROM jsonb_array_elements(p_items) item
+        WHERE btrim(item->>'task_text') = t.task_text
+      );
+  END IF;
+
+  IF p_mode <> 'seed' OR NOT EXISTS (
+    SELECT FROM public.tasks WHERE user_id = member_id AND date = p_day
+  ) THEN
+    INSERT INTO public.tasks (user_id, date, task_text, day_type, badge, week_number, is_custom)
+    SELECT member_id, p_day, btrim(item->>'task_text'), coalesce(item->>'day_type', 'general'),
+           coalesce(item->>'badge', 'workout'), extract(week FROM p_day), p_mode = 'custom'
+    FROM jsonb_array_elements(p_items) item
+    ON CONFLICT (user_id, date, task_text) DO NOTHING;
+  END IF;
+  RETURN QUERY SELECT t.* FROM public.tasks t
+    WHERE t.user_id = member_id AND t.date = p_day ORDER BY t.created_at, t.id;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.fitcore_save_tasks(date, jsonb, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.fitcore_save_tasks(date, jsonb, text) TO authenticated;
+
+-- Make edits and resets in the diet screen part of the same cloud write as
+-- the daily records. A failed write rolls back both and uses the app's Retry.
+CREATE OR REPLACE FUNCTION public.fitcore_sync_diet_log()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
+AS $$
+DECLARE
+  previous_values jsonb := '{}'::jsonb;
+  entry record;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    previous_values := OLD.value::jsonb;
+  END IF;
+  FOR entry IN SELECT key, value FROM jsonb_each(NEW.value::jsonb)
+               WHERE value IS DISTINCT FROM previous_values->key
+  LOOP
+    IF NEW.key = 'fitcore_water_v1' THEN
+      INSERT INTO public.water_log (user_id, date, cups)
+        VALUES (NEW.user_id, entry.key::date, entry.value::int)
+        ON CONFLICT (user_id, date) DO UPDATE SET cups = excluded.cups;
+    ELSE
+      DELETE FROM public.food_log WHERE user_id = NEW.user_id AND date = entry.key::date;
+      INSERT INTO public.food_log (user_id, date, name, cals, protein, carbs, fat)
+        SELECT NEW.user_id, entry.key::date, f.name, f.cals, f.protein, f.carbs, f.fat
+        FROM jsonb_to_recordset(entry.value) AS f(name text, cals numeric, protein numeric, carbs numeric, fat numeric);
+    END IF;
+  END LOOP;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.fitcore_sync_diet_log() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS fitcore_sync_diet_log ON public.account_page_state;
+CREATE TRIGGER fitcore_sync_diet_log AFTER INSERT OR UPDATE OF value ON public.account_page_state
+  FOR EACH ROW WHEN (NEW.key IN ('fitcore_food_log_v1', 'fitcore_water_v1'))
+  EXECUTE FUNCTION public.fitcore_sync_diet_log();
+
 -- The oldest deployment had neither foreign key. Preserve any historical orphans,
 -- and enforce ownership and account-deletion cascades on new records.
 DO $$

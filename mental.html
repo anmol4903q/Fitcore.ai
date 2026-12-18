@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-nUlzZQdqH7+q7EoLeU8l26+xMx08B6QrQIH7YxlJ9smnIRsenQmdCYE5oaWyxPmq'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
 <meta name="referrer" content="no-referrer">
 <style>html:not([data-fitcore-access]) { visibility: hidden; }</style>
 <script src="page-entry.js"></script>
@@ -297,13 +298,14 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 .tools-toggle-btn{display:none;align-items:center;gap:6px;padding:6px 12px;border:1.5px solid rgba(13,148,136,0.3);border-radius:9px;background:var(--teal-soft);color:var(--teal);font-family:var(--font-body);font-size:12.5px;font-weight:500;cursor:pointer;flex-shrink:0;}
 .tools-toggle-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;}
 </style>
+<link rel="stylesheet" href="mobile-nav.css">
 </head>
 <body>
 
 <header>
   <a class="logo-wrap" href="index.html">
     <div class="logo-img-box">
-      <img src="logo.png" alt="FC" onerror="this.parentElement.style.display='none';document.getElementById('hdrFb').style.display='flex'">
+      <img src="logo.png" alt="FC" data-fallback="hdrFb">
     </div>
     <div class="logo-fallback" id="hdrFb" style="display:none;">
       <svg viewBox="0 0 24 24"><path d="M6 4v16M18 4v16M3 8h4M17 8h4M3 16h4M17 16h4"/></svg>
@@ -318,12 +320,12 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
     <a class="hn-tab active" href="mental.html"><svg viewBox="0 0 24 24"><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><circle cx="12" cy="12" r="10"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>Wellness</a>
     <a class="hn-tab" href="progress.html"><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Progress</a>
   </nav>
-  <button class="tools-toggle-btn" id="toolsToggleBtn" onclick="toggleToolsPanel()">
+  <button class="tools-toggle-btn" id="toolsToggleBtn" data-action="toggleToolsPanel">
     <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>Tools
   </button>
   <div class="profile-wrap" id="profileWrap"></div>
 </header>
-<div class="tools-overlay" id="toolsOverlay" onclick="closeToolsPanel()"></div>
+<div class="tools-overlay" id="toolsOverlay" data-action="closeToolsPanel"></div>
 
 <div class="layout">
   <aside class="sidebar">
@@ -334,7 +336,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
     <a class="sb-btn active" href="mental.html"><svg viewBox="0 0 24 24"><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><circle cx="12" cy="12" r="10"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>Mental Wellness</a>
     <a class="sb-btn" href="progress.html"><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Progress Tracker</a>
     <div class="sb-divider"></div>
-    <button class="sb-btn" onclick="clearChat()"><svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/></svg>Clear Chat</button>
+    <button class="sb-btn" data-action="clearChat"><svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/></svg>Clear Chat</button>
     <div class="sb-mood-card">
       <div class="sb-mood-label">Mood Streak</div>
       <div class="sb-mood-streak" id="moodStreak">0</div>
@@ -352,7 +354,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 
       <!-- 1. MOOD CHECK-IN -->
       <div class="tool-section">
-        <div class="tool-header" onclick="toggleTool('mood')">
+        <div class="tool-header" data-action="toggleTool" data-arg="mood">
           <div class="tool-icon mood-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></div>
           <span class="tool-title">MOOD CHECK-IN</span>
           <svg class="tool-chevron open" id="chevron-mood" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
@@ -361,7 +363,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
           <div class="mood-grid" id="moodGrid"></div>
           <div class="mood-note-wrap" id="moodNoteWrap" style="display:none;">
             <textarea class="mood-textarea" id="moodNote" placeholder="What's on your mind? (optional)..." rows="2"></textarea>
-            <button class="mood-save-btn" onclick="saveMood()">Save Mood ✓</button>
+            <button class="mood-save-btn" data-action="saveMood">Save Mood ✓</button>
           </div>
           <div class="mood-history" id="moodHistory"></div>
         </div>
@@ -369,7 +371,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 
       <!-- 2. BREATHING -->
       <div class="tool-section">
-        <div class="tool-header" onclick="toggleTool('breath')">
+        <div class="tool-header" data-action="toggleTool" data-arg="breath">
           <div class="tool-icon breath-ico"><svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4-1.79 4-4 4-4-1.79-4-4z"/></svg></div>
           <span class="tool-title">BREATHING</span>
           <svg class="tool-chevron open" id="chevron-breath" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
@@ -386,8 +388,8 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
             <div class="breath-instruction" id="breathInstruction">Choose a technique and press Start</div>
           </div>
           <div class="breath-controls">
-            <button class="breath-ctrl-btn start" id="breathStart" onclick="startBreathing()">Start</button>
-            <button class="breath-ctrl-btn stop" id="breathStop" onclick="stopBreathing()" style="display:none;">Stop</button>
+            <button class="breath-ctrl-btn start" id="breathStart" data-action="startBreathing">Start</button>
+            <button class="breath-ctrl-btn stop" id="breathStop" data-action="stopBreathing" style="display:none;">Stop</button>
           </div>
           <div class="breath-cycles" id="breathCycles"></div>
         </div>
@@ -395,7 +397,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 
       <!-- 3. JOURNAL -->
       <div class="tool-section">
-        <div class="tool-header" onclick="toggleTool('journal')">
+        <div class="tool-header" data-action="toggleTool" data-arg="journal">
           <div class="tool-icon journal-ico"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
           <span class="tool-title">JOURNAL</span>
           <svg class="tool-chevron open" id="chevron-journal" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
@@ -403,8 +405,8 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
         <div class="tool-body" id="body-journal" style="max-height:500px;">
           <textarea class="journal-textarea" id="journalInput" placeholder="Write freely — what's on your mind today?"></textarea>
           <div class="journal-actions">
-            <button class="journal-prompt-btn" onclick="getJournalPrompt()">✨ Give me a prompt</button>
-            <button class="journal-save-btn" onclick="saveJournal()">Save Entry</button>
+            <button class="journal-prompt-btn" data-action="getJournalPrompt">✨ Give me a prompt</button>
+            <button class="journal-save-btn" data-action="saveJournal">Save Entry</button>
           </div>
           <div class="journal-list" id="journalList"></div>
         </div>
@@ -412,7 +414,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 
       <!-- 4. AFFIRMATIONS -->
       <div class="tool-section" style="border-bottom:none;">
-        <div class="tool-header" onclick="toggleTool('aff')">
+        <div class="tool-header" data-action="toggleTool" data-arg="aff">
           <div class="tool-icon aff-ico"><svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></div>
           <span class="tool-title">AFFIRMATIONS</span>
           <svg class="tool-chevron open" id="chevron-aff" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
@@ -420,7 +422,7 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
         <div class="tool-body" id="body-aff" style="max-height:300px;">
           <div class="affirmation-card">
             <div class="affirmation-text" id="affirmationText">Loading your affirmation...</div>
-            <button class="affirmation-reload" onclick="nextAffirmation()" title="New affirmation">
+            <button class="affirmation-reload" data-action="nextAffirmation" title="New affirmation">
               <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
             </button>
           </div>
@@ -441,29 +443,29 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
         <div class="empty-title">MENTAL WELLNESS</div>
         <p class="empty-sub">A calm, judgement-free space to talk about stress, anxiety, sleep, motivation, or anything weighing on your mind.</p>
         <div class="empty-chips">
-          <button class="empty-chip" onclick="quickSend('I\'ve been feeling really stressed lately. Can you help me manage it?')">😓 I\'m feeling stressed</button>
-          <button class="empty-chip" onclick="quickSend('How can I improve my sleep quality naturally?')">😴 Better sleep tips</button>
-          <button class="empty-chip" onclick="quickSend('I\'m struggling to stay motivated with my fitness goals')">💪 Lost motivation</button>
-          <button class="empty-chip" onclick="quickSend('Give me techniques to manage anxiety and overthinking')">🧠 Anxiety & overthinking</button>
-          <button class="empty-chip" onclick="quickSend('How does exercise affect mental health and mood?')">🏃 Exercise & mood</button>
-          <button class="empty-chip" onclick="quickSend('Help me build a healthier morning routine for mental clarity')">☀️ Morning routine</button>
+          <button class="empty-chip" data-action="quickSend" data-arg="I've been feeling really stressed lately. Can you help me manage it?">😓 I'm feeling stressed</button>
+          <button class="empty-chip" data-action="quickSend" data-arg="How can I improve my sleep quality naturally?">😴 Better sleep tips</button>
+          <button class="empty-chip" data-action="quickSend" data-arg="I'm struggling to stay motivated with my fitness goals">💪 Lost motivation</button>
+          <button class="empty-chip" data-action="quickSend" data-arg="Give me techniques to manage anxiety and overthinking">🧠 Anxiety & overthinking</button>
+          <button class="empty-chip" data-action="quickSend" data-arg="How does exercise affect mental health and mood?">🏃 Exercise & mood</button>
+          <button class="empty-chip" data-action="quickSend" data-arg="Help me build a healthier morning routine for mental clarity">☀️ Morning routine</button>
         </div>
       </div>
 
       <div class="messages" id="messages" style="display:none;"></div>
 
       <div class="quick-prompts" id="quickPrompts" style="display:none;">
-        <button class="qp-btn" onclick="quickSend('I\'m feeling anxious. Help me calm down.')">Calm anxiety</button>
-        <button class="qp-btn" onclick="quickSend('Give me tips for better sleep tonight')">Better sleep</button>
-        <button class="qp-btn" onclick="quickSend('How do I build mental resilience?')">Resilience tips</button>
-        <button class="qp-btn" onclick="quickSend('I need motivation to keep going with fitness')">Motivation boost</button>
-        <button class="qp-btn" onclick="quickSend('Teach me a quick mindfulness technique right now')">Mindfulness now</button>
+        <button class="qp-btn" data-action="quickSend" data-arg="I'm feeling anxious. Help me calm down.">Calm anxiety</button>
+        <button class="qp-btn" data-action="quickSend" data-arg="Give me tips for better sleep tonight">Better sleep</button>
+        <button class="qp-btn" data-action="quickSend" data-arg="How do I build mental resilience?">Resilience tips</button>
+        <button class="qp-btn" data-action="quickSend" data-arg="I need motivation to keep going with fitness">Motivation boost</button>
+        <button class="qp-btn" data-action="quickSend" data-arg="Teach me a quick mindfulness technique right now">Mindfulness now</button>
       </div>
 
       <div class="input-bar">
         <div class="input-wrap">
-          <textarea id="userInput" rows="1" placeholder="Share what's on your mind — stress, sleep, motivation, anxiety..." oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
-          <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+          <textarea id="userInput" maxlength="8000" rows="1" placeholder="Share what's on your mind — stress, sleep, motivation, anxiety..."></textarea>
+          <button class="send-btn" id="sendBtn" data-action="sendMessage">
             <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
           </button>
         </div>
@@ -495,6 +497,13 @@ header{position:relative;z-index:50;flex-shrink:0;height:var(--header-h);display
 </div>
 
 <script>
+bindActions({
+  clearChat, closeToolsPanel, doSignOut, getJournalPrompt, nextAffirmation, quickSend, saveJournal, saveMood, selectBreath, sendMessage, setAffCat, setMode, startBreathing, stopBreathing, togglePD, toggleTool, toggleToolsPanel,
+  selectMood: (score, btn) => selectMood(Number(score), btn)
+});
+document.getElementById('userInput').addEventListener('input', e => autoResize(e.target));
+document.getElementById('userInput').addEventListener('keydown', handleKey);
+
 // ─────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────
@@ -517,18 +526,18 @@ async function initAuth(){
 // ─────────────────────────────────────────────
 function renderProfileBtn(){
   const a=_currentUser||getLocalAuth();const wrap=document.getElementById('profileWrap');if(!wrap||!a)return;
-  const ini=(a.name||a.email||'U').split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2);
+  const ini= escHtml((a.name||a.email||'U').split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2));
   const av=a.picture?`<img src="${escHtml(a.picture)}" alt="${ini}">`:`<span class="av-initials">${ini}</span>`;
   const pdAv=a.picture?`<img src="${escHtml(a.picture)}" alt="${ini}">`:`<span class="pd-av-initials">${ini}</span>`;
   const mode=(a.provider==='google'||a.mode==='google')?'☁ Google · Synced':'☁ Email · Synced';
   wrap.innerHTML=`
-    <button class="profile-btn logged" onclick="togglePD()" title="${escHtml(a.name||a.email)}">${av}</button>
+    <button class="profile-btn logged" data-action="togglePD" title="${escHtml(a.name||a.email)}">${av}</button>
     <div class="profile-dropdown" id="profileDropdown">
       <div class="pd-header"><div class="pd-avatar">${pdAv}</div><div class="pd-info"><div class="pd-name">${escHtml(a.name||'User')}</div><div class="pd-email">${escHtml(a.email||'')}</div><div class="pd-badge">${mode}</div></div></div>
       <div class="pd-divider"></div>
       <a class="pd-btn" href="progress.html"><svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>View Progress</a>
       <a class="pd-btn" href="index.html"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>Chat</a>
-      <button class="pd-btn danger" onclick="doSignOut()"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Sign Out</button>
+      <button class="pd-btn danger" data-action="doSignOut"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Sign Out</button>
     </div>`;
 }
 function togglePD(){document.getElementById('profileDropdown')?.classList.toggle('open');}
@@ -539,8 +548,7 @@ async function doSignOut(){closePD();await supabaseSignOut();}
 // ─────────────────────────────────────────────
 // UTILS
 // ─────────────────────────────────────────────
-function todayStr(){return new Date().toISOString().split('T')[0];}
-function escHtml(t){return(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function todayStr(){return fitcoreDay();}
 
 // ─────────────────────────────────────────────
 // MOOD DATA
@@ -561,16 +569,16 @@ function renderMoodGrid(){
   const todayEntry=log.find(e=>e.date===todayStr());
   selectedMood=todayEntry?MOODS.find(m=>m.score===todayEntry.score)||null:null;
   grid.innerHTML=MOODS.map(m=>`
-    <button class="mood-btn${selectedMood&&selectedMood.score===m.score?' selected':''}" onclick="selectMood(${m.score})" title="${m.label}">
+    <button class="mood-btn${selectedMood&&selectedMood.score===m.score?' selected':''}" data-action="selectMood" data-arg="${m.score}" title="${m.label}">
       ${m.emoji}<span class="mood-label">${m.label}</span>
     </button>`).join('');
   if(todayEntry){document.getElementById('moodNoteWrap').style.display='flex';document.getElementById('moodNote').value=todayEntry.note||'';}
 }
 
-function selectMood(score){
+function selectMood(score,button){
   selectedMood=MOODS.find(m=>m.score===score);
   document.querySelectorAll('.mood-btn').forEach(b=>b.classList.remove('selected'));
-  event.currentTarget.classList.add('selected');
+  button.classList.add('selected');
   document.getElementById('moodNoteWrap').style.display='flex';
 }
 
@@ -583,25 +591,22 @@ function saveMood(){
   const lastEntry=log[log.length-1];syncMoodToSupabase(lastEntry);
   renderMoodHistory();updateMoodSidebar();renderMoodWeekBars();
   showToast(`Mood logged: ${selectedMood.emoji} ${selectedMood.label}`,'success');
-  // Auto-chat if feeling low
-  if(selectedMood.score<=2){
-    setTimeout(()=>quickSend(`I just checked in feeling ${selectedMood.label.toLowerCase()} today ${selectedMood.emoji}. ${note?'On my mind: '+note:'Can you help me feel better?'}`),600);
-  }
+
 }
 
 function renderMoodHistory(){
   const el=document.getElementById('moodHistory');const log=getMoodLog().slice(-6).reverse();
   el.innerHTML=log.map(e=>`
     <div class="mood-entry">
-      <span class="mood-entry-emoji">${e.emoji}</span>
-      <span class="mood-entry-note">${e.note||e.label}</span>
-      <span class="mood-entry-time">${e.date===todayStr()?e.time||'Today':e.date.slice(5).replace('-','/')}</span>
+      <span class="mood-entry-emoji">${escHtml(e.emoji)}</span>
+      <span class="mood-entry-note">${escHtml(e.note||e.label)}</span>
+      <span class="mood-entry-time">${escHtml(e.date===todayStr()?e.time||'Today':e.date.slice(5).replace('-','/'))}</span>
     </div>`).join('')||'<div style="color:var(--text-dim);font-size:11.5px;text-align:center;padding:8px 0">No check-ins yet.</div>';
 }
 
 function updateMoodSidebar(){
   const log=getMoodLog();let streak=0;const today=new Date();today.setHours(0,0,0,0);
-  for(let i=0;i<90;i++){const d=new Date(today);d.setDate(today.getDate()-i);const ds=d.toISOString().split('T')[0];if(log.find(e=>e.date===ds))streak++;else break;}
+  for(let i=0;i<90;i++){const d=new Date(today);d.setDate(today.getDate()-i);const ds=fitcoreDay(d);if(log.find(e=>e.date===ds))streak++;else break;}
   document.getElementById('moodStreak').textContent=streak;
   const te=log.find(e=>e.date===todayStr());
   document.getElementById('sbTodayMood').textContent=te?`${te.emoji} ${te.label}`:'—';
@@ -615,7 +620,7 @@ function renderMoodWeekBars(){
   const colors={5:'var(--green)',4:'var(--calm)',3:'var(--amber)',2:'var(--rest,#8A9EC0)',1:'var(--red)'};
   bars.innerHTML='';lbls.innerHTML='';
   for(let i=0;i<7;i++){
-    const d=new Date(mon);d.setDate(mon.getDate()+i);const ds=d.toISOString().split('T')[0];
+    const d=new Date(mon);d.setDate(mon.getDate()+i);const ds=fitcoreDay(d);
     const entry=log.find(e=>e.date===ds);const score=entry?entry.score:0;const pct=score>0?(score/5*100):8;const col=colors[score]||'rgba(0,102,255,0.1)';
     const bar=document.createElement('div');bar.className='mood-week-bar';bar.style.cssText=`height:${pct}%;background:${col};border-radius:3px 3px 0 0;${!entry?'opacity:.3':''}`;bar.title=entry?`${days[i]}: ${entry.emoji} ${entry.label}`:days[i];bars.appendChild(bar);
     const lbl=document.createElement('div');lbl.className='mood-week-lbl';lbl.textContent=days[i];lbls.appendChild(lbl);
@@ -635,7 +640,7 @@ let selBreath=BREATH_TYPES[0];let breathInt=null;let bPhaseIdx=0;let bPhaseTmr=0
 
 function renderBreathSelector(){
   const sel=document.getElementById('breathSelector');
-  sel.innerHTML=BREATH_TYPES.map(b=>`<button class="breath-type-btn${b.id===selBreath.id?' active':''}" onclick="selectBreath('${b.id}')">${b.label}</button>`).join('');
+  sel.innerHTML=BREATH_TYPES.map(b=>`<button class="breath-type-btn${b.id===selBreath.id?' active':''}" data-action="selectBreath" data-arg="${b.id}">${b.label}</button>`).join('');
   document.getElementById('breathInstruction').textContent=selBreath.desc;
 }
 function selectBreath(id){if(bRunning)return;selBreath=BREATH_TYPES.find(b=>b.id===id)||BREATH_TYPES[0];renderBreathSelector();document.getElementById('breathPhase').textContent='Ready';document.getElementById('breathTimer').textContent='—';document.getElementById('breathRing').className='breath-ring';}
@@ -665,7 +670,7 @@ function saveJournal(){
 function getJournalPrompt(){const p=J_PROMPTS[Math.floor(Math.random()*J_PROMPTS.length)];document.getElementById('journalInput').value=p+'\n\n';document.getElementById('journalInput').focus();}
 function renderJournalList(){
   const list=document.getElementById('journalList');const log=getJournalLog().slice(-8).reverse();
-  list.innerHTML=log.map(e=>`<div class="journal-entry"><div class="je-header"><span class="je-date">${e.date===todayStr()?'Today · '+e.time:e.date}</span><span class="je-mood">${e.mood||''}</span></div><div class="je-preview">${escHtml(e.text)}</div></div>`).join('')||'<div style="color:var(--text-dim);font-size:11.5px;text-align:center;padding:8px 0">No entries yet.</div>';
+  list.innerHTML=log.map(e=>`<div class="journal-entry"><div class="je-header"><span class="je-date">${escHtml(e.date===todayStr()?'Today · '+e.time:e.date)}</span><span class="je-mood">${escHtml(e.mood||'')}</span></div><div class="je-preview">${escHtml(e.text)}</div></div>`).join('')||'<div style="color:var(--text-dim);font-size:11.5px;text-align:center;padding:8px 0">No entries yet.</div>';
 }
 
 // ─────────────────────────────────────────────
@@ -680,7 +685,7 @@ const AFFIRMATIONS={
 let affCat='strength';let affIdx=0;
 function renderAffCats(){
   const el=document.getElementById('affCats');
-  el.innerHTML=Object.keys(AFFIRMATIONS).map(c=>`<button class="aff-cat-btn${c===affCat?' active':''}" onclick="setAffCat('${c}')">${c}</button>`).join('');
+  el.innerHTML=Object.keys(AFFIRMATIONS).map(c=>`<button class="aff-cat-btn${c===affCat?' active':''}" data-action="setAffCat" data-arg="${c}">${c}</button>`).join('');
 }
 function setAffCat(c){affCat=c;affIdx=0;renderAffCats();showAffirmation();}
 function showAffirmation(){document.getElementById('affirmationText').textContent=AFFIRMATIONS[affCat][affIdx%AFFIRMATIONS[affCat].length];}
@@ -695,15 +700,15 @@ function toggleTool(id){const body=document.getElementById('body-'+id);const ch=
 // CHAT MODES
 // ─────────────────────────────────────────────
 const MODES=[
-  {id:'support',    label:'Support',    sys:'You are a compassionate mental wellness coach. Be warm, empathetic and non-judgmental. Focus on emotional support and practical coping strategies.'},
-  {id:'motivate',   label:'Motivate',   sys:'You are an energetic fitness motivation coach. Be inspiring, direct and empowering. Help the user find their inner drive and overcome obstacles.'},
-  {id:'mindfulness',label:'Mindfulness',sys:'You are a mindfulness and meditation guide. Offer calm, grounding techniques, breathing exercises and present-moment awareness practices.'},
-  {id:'sleep',      label:'Sleep',      sys:'You are a sleep wellness expert. Provide evidence-based advice on sleep hygiene, relaxation techniques and building healthy sleep habits.'}
+  {id:'support',    label:'Support'},
+  {id:'motivate',   label:'Motivate'},
+  {id:'mindfulness',label:'Mindfulness'},
+  {id:'sleep',      label:'Sleep'}
 ];
 let activeMode=MODES[0];
 function renderModeChips(){
   const el=document.getElementById('modeChips');
-  el.innerHTML=MODES.map(m=>`<button class="mode-chip${m.id===activeMode.id?' active':''}" onclick="setMode('${m.id}')">${m.label}</button>`).join('');
+  el.innerHTML=MODES.map(m=>`<button class="mode-chip${m.id===activeMode.id?' active':''}" data-action="setMode" data-arg="${m.id}">${m.label}</button>`).join('');
 }
 function setMode(id){activeMode=MODES.find(m=>m.id===id)||MODES[0];renderModeChips();}
 
@@ -733,7 +738,16 @@ let chatLog=[];let hasMessages=false;
 function saveChatLog(){try{fitcoreState.setItem(CHAT_KEY,JSON.stringify(chatLog.slice(-120)));}catch{}}
 function loadChatLog(){try{const raw=fitcoreState.getItem(CHAT_KEY);if(!raw)return false;const saved=JSON.parse(raw);if(!Array.isArray(saved)||!saved.length)return false;chatLog=saved;saved.forEach(m=>renderMsg(m.content,m.role==='assistant'?'bot':'user',m.time,false));return true;}catch{return false;}}
 function showMessages(){if(hasMessages)return;hasMessages=true;document.getElementById('emptyState').style.display='none';document.getElementById('messages').style.display='flex';document.getElementById('quickPrompts').style.display='flex';}
-function clearChat(){if(!confirm('Clear wellness chat history?'))return;document.getElementById('messages').innerHTML='';document.getElementById('messages').style.display='none';document.getElementById('quickPrompts').style.display='none';document.getElementById('emptyState').style.display='flex';hasMessages=false;chatLog=[];saveChatLog();}
+async function clearChat(){
+  if(!await clearChatHistory('mental'))return;
+  document.getElementById('messages').replaceChildren();
+  document.getElementById('messages').style.display='none';
+  document.getElementById('quickPrompts').style.display='none';
+  document.getElementById('emptyState').style.display='flex';
+  hasMessages=false;
+  chatLog=[];
+  saveChatLog();
+}
 
 // ─────────────────────────────────────────────
 // MESSAGE RENDERING
@@ -742,7 +756,7 @@ function renderMsg(text,role,time,animate=true){
   showMessages();const msgs=document.getElementById('messages');
   const row=document.createElement('div');row.className=`msg-row ${role}`;if(!animate)row.style.animation='none';
   const av=document.createElement('div');av.className=`msg-avatar ${role}`;
-  if(role==='bot'){av.textContent='FC';}else{const a=_currentUser||getLocalAuth();if(a&&a.picture)av.innerHTML=`<img src="${escHtml(a.picture)}" alt="You" onerror="this.outerHTML='🧘'">`;else av.textContent='🧘';}
+  if(role==='bot'){av.textContent='FC';}else{const a=_currentUser||getLocalAuth();if(a&&a.picture)av.innerHTML=`<img src="${escHtml(a.picture)}" alt="You">`;else av.textContent='🧘';}
   const col=document.createElement('div');col.className='msg-col';
   const bub=document.createElement('div');bub.className=`bubble ${role}`;
   bub.innerHTML=role==='bot'?parseMarkdown(text):text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
@@ -758,21 +772,15 @@ function removeTyping(){document.getElementById('typingRow')?.remove();}
 // ─────────────────────────────────────────────
 async function sendMessage(){
   const input=document.getElementById('userInput');const sendBtn=document.getElementById('sendBtn');
-  const text=(input.value||'').trim();if(!text)return;
+  const text=(input.value||'').trim();if(!text||sendBtn.disabled)return;
   input.value='';input.style.height='auto';sendBtn.disabled=true;
   const userTime=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   renderMsg(text,'user',userTime,true);chatLog.push({role:'user',content:text,time:userTime});saveChatLog();addTyping();
 
-  // Build context: mode system prompt + today's mood
-  const te=getMoodLog().find(e=>e.date===todayStr());
-  const moodCtx=te?`\n\nUser's mood today: ${te.emoji} ${te.label}${te.note?'. Note: '+te.note:''}.`:'';
-  const sysOverride=activeMode.sys+moodCtx;
-
-  // Build context message
   const ctx=`[MENTAL WELLNESS — ${activeMode.label.toUpperCase()} MODE]\n${text}`;
 
   try{
-    const res=await fitcoreFetch(`${BACKEND}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:ctx,user_id:getUserId(),system_override:sysOverride,history:chatLog.slice(-20).map(m=>({role:m.role,content:m.content}))})});
+    const res=await fitcoreFetch(`${BACKEND}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:ctx,user_id:getUserId(),mode:activeMode.id,page:'mental',history:chatLog.slice(-21,-1).map(m=>({role:m.role,content:m.content}))})});
     if(!res.ok)throw new Error();const data=await res.json();removeTyping();
     const botTime=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
     renderMsg(data.reply,'bot',botTime,true);chatLog.push({role:'assistant',content:data.reply,time:botTime});saveChatLog();

@@ -2,13 +2,17 @@
 import os
 import json
 import logging
-from datetime import datetime
+import math
+from collections import OrderedDict, deque
+from threading import Lock
+from time import monotonic
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
 import httpx
 from flask import Flask, g, request, jsonify
-from flask_cors import CORS
+from werkzeug.exceptions import BadRequest, HTTPException
 from groq import Groq
 from postgrest import SyncPostgrestClient
 from postgrest.exceptions import APIError
@@ -17,13 +21,60 @@ from postgrest.exceptions import APIError
 # APP SETUP
 # ══════════════════════════════════════════════════════════════
 app = Flask(__name__, static_folder=None)
-CORS(app, origins="*")
+app.config["MAX_CONTENT_LENGTH"] = 256 * 1024
+# Origins alone cannot establish identity. Every private request also needs a verified token.
+ALLOWED_ORIGINS = {"https://anmol4903q.github.io"}
+if not os.environ.get("RENDER"):
+    ALLOWED_ORIGINS.update({"http://localhost:5500", "http://127.0.0.1:5500"})
+CHAT_PAGES = ("chat", "workout", "diet", "mental")
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+DAY_TYPES = ("push", "pull", "legs", "core", "rest", "general")
+WELLNESS_MODES = {
+    "support": "Offer compassionate, non-judgmental support and practical coping strategies.",
+    "motivate": "Offer encouragement and practical ways to build consistency.",
+    "mindfulness": "Focus on calm, grounding exercises and present-moment awareness.",
+    "sleep": "Focus on practical sleep hygiene and relaxation habits."
+}
+
+# Limit expensive model calls per verified account per worker. Keep only recent times.
+_ai_windows = OrderedDict()
+_ai_lock = Lock()
+
+
+def allow_ai_request(uid):
+    with _ai_lock:
+        now = monotonic()
+        times = _ai_windows.setdefault(uid, deque())
+        _ai_windows.move_to_end(uid)
+        if len(_ai_windows) > 4096:
+            _ai_windows.popitem(last=False)
+        while times and times[0] <= now - 60:
+            times.popleft()
+        if len(times) >= 15:
+            return False
+        times.append(now)
+        return True
+
+
+@app.errorhandler(HTTPException)
+def request_error(error):
+    message = {400: "Invalid request.", 404: "Not found.", 405: "Method not allowed.",
+               413: "Request too large.", 415: "Send a JSON object."}.get(error.code, "Request failed.")
+    return jsonify({"error": message}), error.code
+
+
+@app.errorhandler(Exception)
+def service_error(error):
+    # Database errors may include row values, schema names or request details.
+    log.error("Request failed on %s (%s)", request.endpoint, type(error).__name__)
+    return jsonify({"error": "Could not complete the request. Please retry."}), 503
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s"
 )
 log = logging.getLogger("fitcore")
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 # ══════════════════════════════════════════════════════════════
 # SUPABASE CLIENT
@@ -49,10 +100,13 @@ def unauthorized():
 
 @app.before_request
 def require_session():
+    if request.headers.get("Origin") and request.headers["Origin"] not in ALLOWED_ORIGINS:
+        return jsonify({"error": "Origin not allowed."}), 403
     if request.endpoint in {None, "root", "health"} or request.method == "OPTIONS":
         return
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-    if scheme.lower() != "bearer" or not token or any(c.isspace() for c in token):
+    if (scheme.lower() != "bearer" or not token or len(token) > 16384
+            or not token.isascii() or not token.isprintable() or " " in token):
         return unauthorized()
     if not SUPABASE_URL or not SUPABASE_KEY:
         return jsonify({"error": "Sign-in service unavailable"}), 503
@@ -69,6 +123,14 @@ def require_session():
         g.user_id = str(UUID(user["id"]))
     except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
         return jsonify({"error": "Sign-in service unavailable"}), 503
+    if request.endpoint in {"chat", "tasks_ai_feedback"} and not allow_ai_request(g.user_id):
+        return jsonify({"error": "Please wait a minute before trying again."}), 429, {"Retry-After": "60"}
+    if "date" in request.args:
+        validate_date(request.args["date"])
+    if request.content_length and request.content_length > app.config["MAX_CONTENT_LENGTH"]:
+        return jsonify({"error": "Request too large."}), 413
+    if request.method == "POST" and request.endpoint != "user_sync":
+        g.payload = read_payload()
     g.auth_user = user
     g.database = SyncPostgrestClient(f"{SUPABASE_URL}/rest/v1", headers=headers)
 
@@ -79,6 +141,18 @@ def sb() -> SyncPostgrestClient:
 
 @app.after_request
 def protect_private_responses(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    response.vary.add("Origin")
+    origin = request.headers.get("Origin")
+    if origin in ALLOWED_ORIGINS:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        if request.method == "OPTIONS":
+            response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
+            response.headers["Access-Control-Max-Age"] = "600"
     if request.endpoint not in {None, "root", "health"}:
         response.cache_control.no_store = True
         response.vary.add("Authorization")
@@ -135,8 +209,62 @@ def week_number(date_str: str = None) -> int:
     d = datetime.strptime(date_str, "%Y-%m-%d") if date_str else datetime.utcnow()
     return int(d.strftime("%V"))
 
-def req_json() -> dict:
-    return request.json or {}
+def member_today(data: dict) -> str:
+    # The browser sends the local UTC offset in minutes, including daylight saving.
+    offset = data.get("utc_offset_minutes", 0)
+    if type(offset) is not int or not -720 <= offset <= 840:
+        raise ValueError("Invalid UTC offset")
+    return (datetime.utcnow() + timedelta(minutes=offset)).date().isoformat()
+
+def validate_date(value):
+    if not isinstance(value, str) or len(value) != 10:
+        raise BadRequest()
+    try:
+        if datetime.strptime(value, "%Y-%m-%d").date().isoformat() != value:
+            raise BadRequest()
+    except ValueError:
+        raise BadRequest() from None
+
+
+def valid_id(value):
+    return type(value) is int and 0 < value <= 9223372036854775807
+
+
+def bounded_text(value, limit):
+    return isinstance(value, str) and len(value) <= limit and "\x00" not in value
+
+
+def amount(value, high=100000):
+    return type(value) in (int, float) and 0 <= value <= high and math.isfinite(value)
+
+
+def read_payload() -> dict:
+    data = request.get_json()
+    if not isinstance(data, dict):
+        raise BadRequest()
+    if "date" in data:
+        validate_date(data["date"])
+    if "page" in data and data["page"] not in CHAT_PAGES:
+        raise BadRequest()
+    return data
+
+
+def history_limit(default):
+    value = request.args.get("limit", default=default, type=int)
+    return max(1, min(value, 365))
+
+
+def valid_task(task):
+    return (isinstance(task, dict) and bounded_text(task.get("task_text"), 500)
+            and bool(task["task_text"].strip()) and task.get("day_type", "general") in DAY_TYPES
+            and task.get("badge", "workout") in ("workout", "rest", "diet", "cardio", "water"))
+
+
+def valid_food(items):
+    return (isinstance(items, list) and len(items) <= 250 and all(
+        isinstance(item, dict) and bounded_text(item.get("name"), 200) and item["name"].strip()
+        and all(amount(item.get(k, 0)) for k in ("cals", "protein", "carbs", "fat"))
+        for item in items))
 
 # ══════════════════════════════════════════════════════════════
 # PROFILE HELPERS
@@ -150,13 +278,14 @@ def get_profile(user_id: str) -> dict:
             .execute()
         if res.data and res.data.get("profile_data"):
             pd = res.data["profile_data"]
-            return json.loads(pd) if isinstance(pd, str) else pd
+            profile = json.loads(pd) if isinstance(pd, str) else pd
+            return profile if isinstance(profile, dict) else {}
     except Exception:
         pass
     return {}
 
 def build_profile_context(user_id: str) -> str:
-    """Build a concise profile string to inject into the system prompt."""
+    """Build member-provided context for the user message."""
     p = get_profile(user_id)
     if not p:
         return ""
@@ -171,11 +300,11 @@ def build_profile_context(user_id: str) -> str:
         parts.append(f"Name: {p.get('nickname') or p.get('name')}")
     if p.get("age"):          parts.append(f"Age: {p['age']}")
     if p.get("gender"):       parts.append(f"Gender: {p['gender']}")
-    if p.get("weight"):
+    if p.get("weight") and bounded_text(str(p["weight"]), 10):
         unit = p.get("weight_unit", "kg")
         wkg  = round(float(p["weight"]) * 0.453592) if unit == "lbs" else p["weight"]
         parts.append(f"Weight: {wkg}kg")
-    if p.get("height"):
+    if p.get("height") and bounded_text(str(p["height"]), 10):
         unit = p.get("height_unit", "cm")
         hcm  = round(float(p["height"]) * 30.48) if unit == "ft" else p["height"]
         parts.append(f"Height: {hcm}cm")
@@ -206,7 +335,7 @@ def get_history(user_id: str, page: str = "chat", limit: int = 30) -> list:
         rows = res.data or []
         return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
     except Exception as e:
-        log.warning("get_history error: %s", e)
+        log.warning("get_history failed (%s)", type(e).__name__)
         return []
 
 def save_message(user_id: str, role: str, content: str, page: str = "chat"):
@@ -219,7 +348,7 @@ def save_message(user_id: str, role: str, content: str, page: str = "chat"):
             "created_at": now_iso(),
         }).execute()
     except Exception as e:
-        log.warning("save_message error: %s", e)
+        log.warning("save_message failed (%s)", type(e).__name__)
 
 # ══════════════════════════════════════════════════════════════
 # ROOT + HEALTH
@@ -228,7 +357,7 @@ def save_message(user_id: str, role: str, content: str, page: str = "chat"):
 def root():
     return jsonify({
         "name":    "FITCORE.AI Backend",
-        "version": "5.0.0",
+        "version": "5.1.0",
         "status":  "running",
         "db":      "supabase_configured" if SUPABASE_URL and SUPABASE_KEY else "not_configured",
         "ai":      "groq_configured"     if groq_client else "not_configured",
@@ -247,7 +376,7 @@ def health():
         "status": "ok" if auth_ok else "degraded",
         "auth": "reachable" if auth_ok else "unavailable",
         "ai": "configured" if groq_client else "not_configured",
-        "version": "5.0.0",
+        "version": "5.1.0",
         "time": now_iso(),
     }), 200 if auth_ok else 503
 
@@ -272,11 +401,13 @@ def user_sync():
     """Create or refresh only the signed-in user's public profile row."""
     user = g.auth_user
     metadata = user.get("user_metadata") or {}
+    name = metadata.get("full_name") or metadata.get("name") or ""
+    picture = metadata.get("avatar_url") or metadata.get("picture")
     identity = {
         "id": g.user_id,
         "email": user.get("email") or None,
-        "name": metadata.get("full_name") or metadata.get("name") or "",
-        "picture": metadata.get("avatar_url") or metadata.get("picture") or None,
+        "name": name[:120] if isinstance(name, str) else "",
+        "picture": picture if bounded_text(picture, 2048) else None,
         "provider": (user.get("app_metadata") or {}).get("provider", "email"),
         "updated_at": now_iso(),
     }
@@ -294,9 +425,11 @@ def user_sync():
 # ══════════════════════════════════════════════════════════════
 @app.route("/profile/save", methods=["POST"])
 def profile_save():
-    data = req_json()
-    profile = data.get("profile") if isinstance(data, dict) else None
-    if not isinstance(profile, dict):
+    data = g.payload
+    profile = data.get("profile")
+    if not isinstance(profile, dict) or not profile or len(profile) > 30 or not all(
+        bounded_text(value, 256) or amount(value) for value in profile.values()
+    ):
         return jsonify({"error": "Send a profile object."}), 400
     try:
         sb().table("user_profile").upsert({
@@ -318,8 +451,10 @@ def profile_load():
 # ══════════════════════════════════════════════════════════════
 @app.route("/chat", methods=["POST"])
 def chat():
-    data    = req_json()
-    message = (data.get("message") or "").strip()
+    data    = g.payload
+    if not bounded_text(data.get("message"), 12000):
+        raise BadRequest()
+    message = data["message"].strip()
     user_id = g.user_id
     page    = data.get("page", "chat")
 
@@ -328,23 +463,30 @@ def chat():
 
     if not groq_client:
         return jsonify({
-            "reply": "⚠️ AI service not configured. Please set GROQ_API_KEY on Render."
+            "reply": "AI chat is unavailable right now."
         }), 503
 
-    # Build system prompt — inject user profile from Supabase
-    profile_ctx    = build_profile_context(user_id)
-    system         = SYSTEM_PROMPT
-    if profile_ctx:
-        system += f"\n\n{profile_ctx}"
-
-    # Allow per-mode override (mental wellness page sends custom system prompt)
-    system_override = (data.get("system_override") or "").strip()
-    if system_override:
-        system = system_override + (f"\n\n{profile_ctx}" if profile_ctx else "")
-
-    # Use client-provided history or load from Supabase
-    client_history = data.get("history", [])
-    history        = client_history if client_history else get_history(user_id, page=page, limit=24)
+    # Only server-owned instructions can enter the system role.
+    system = SYSTEM_PROMPT
+    if page == "mental":
+        mode = data.get("mode", "support")
+        if not isinstance(mode, str) or mode not in WELLNESS_MODES:
+            raise BadRequest()
+        system += "\n" + WELLNESS_MODES[mode]
+    history = data.get("history")
+    if "history" not in data:
+        history = get_history(user_id, page=page, limit=20)
+    if not isinstance(history, list) or len(history) > 24 or not all(
+        isinstance(item, dict) and item.get("role") in ("user", "assistant")
+        and bounded_text(item.get("content"), 12000) for item in history
+    ):
+        raise BadRequest()
+    history = [{"role": item["role"], "content": item["content"]} for item in history[-20:]]
+    try:
+        context = build_profile_context(user_id)
+    except (TypeError, ValueError, OverflowError):
+        context = ""
+    prompt = context + "\n\n" + message if context else message
 
     # Save user message
     save_message(user_id, "user", message, page)
@@ -355,14 +497,14 @@ def chat():
             messages=[
                 {"role": "system",  "content": system},
                 *history[-20:],
-                {"role": "user",    "content": message},
+                {"role": "user",    "content": prompt},
             ],
             max_tokens=1500,
             temperature=0.72,
         )
         reply = response.choices[0].message.content
     except Exception as e:
-        log.error("Groq error: %s", e)
+        log.error("Groq failed (%s)", type(e).__name__)
         return jsonify({
             "reply": "I'm having trouble reaching the AI right now. Please try again in a moment."
         }), 503
@@ -375,33 +517,36 @@ def chat():
 def history_endpoint():
     user_id = g.user_id
     page    = request.args.get("page", "chat")
+    if page not in CHAT_PAGES:
+        raise BadRequest()
     return jsonify({"history": get_history(user_id, page=page, limit=100)})
 
 @app.route("/clear", methods=["POST"])
 def clear_history():
-    data    = req_json()
+    data    = g.payload
     user_id = g.user_id
-    page    = data.get("page", None)
+    page = data.get("page")
+    if page not in CHAT_PAGES:
+        raise BadRequest()
     try:
-        q = sb().table("messages").delete().eq("user_id", user_id)
-        if page:
-            q = q.eq("page", page)
-        q.execute()
+        sb().table("messages").delete().eq("user_id", user_id).eq("page", page).execute()
         return jsonify({"status": "cleared"})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 # ══════════════════════════════════════════════════════════════
 # WORKOUT PLAN
 # ══════════════════════════════════════════════════════════════
 @app.route("/plan/save", methods=["POST"])
 def plan_save():
-    data    = req_json()
+    data    = g.payload
     user_id = g.user_id
     plan    = data.get("plan", {})
     raw     = data.get("raw", "")
 
-    if not plan:
+    if (not isinstance(plan, dict) or not plan or not bounded_text(raw, 60000)
+            or not all(day in WEEKDAYS and isinstance(items, list) and len(items) <= 100
+                       and all(valid_task(item) for item in items) for day, items in plan.items())):
         return jsonify({"error": "plan required"}), 400
 
     now = now_iso()
@@ -420,11 +565,15 @@ def plan_save():
             "updated_at": now,
         }, on_conflict="user_id").execute()
 
-        log.info("Plan saved: %s — %d days", user_id[:12], len(plan))
         return jsonify({"status": "saved", "days": list(plan.keys()), "updated_at": now})
-    except Exception as e:
-        log.error("plan_save error: %s", e)
-        return jsonify({"error": str(e)}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
+
+@app.route("/plan/clear", methods=["POST"])
+def plan_clear():
+    sb().table("workout_plans").delete().eq("user_id", g.user_id).execute()
+    return jsonify({"status": "cleared"})
+
 
 @app.route("/plan/load", methods=["GET"])
 def plan_load():
@@ -440,49 +589,39 @@ def plan_load():
             "created_at": row.get("created_at"),
             "updated_at": row.get("updated_at"),
         })
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 # ══════════════════════════════════════════════════════════════
 # TASKS (daily workout checklist)
 # ══════════════════════════════════════════════════════════════
 @app.route("/tasks", methods=["POST"])
+@app.route("/tasks/checklist", methods=["POST"])
 def save_tasks():
-    data    = req_json()
-    user_id = g.user_id
-    tasks   = data.get("tasks", [])
-    date    = data.get("date", today_str())
-    wk      = week_number(date)
-
-
+    data = g.payload
+    tasks = data.get("tasks")
+    # Old clients used a single endpoint for both adds and plan replacements.
+    # An ambiguous request must preserve the rest of the member's day.
+    mode = data.get("mode", "custom")
+    if mode not in ("custom", "plan", "seed") or not isinstance(tasks, list) or not tasks:
+        return jsonify({"error": "Send at least one task."}), 400
+    if len(tasks) > 100 or not all(valid_task(task) for task in tasks):
+        raise BadRequest()
     try:
-        # Wipe today's tasks before re-inserting (plan regenerate)
-        sb().table("tasks").delete() \
-            .eq("user_id", user_id) \
-            .eq("date", date) \
-            .execute()
-
-        rows = []
-        for t in tasks:
-            text = (t.get("task_text") or "").strip()
-            if text:
-                rows.append({
-                    "user_id":     user_id,
-                    "task_text":   text,
-                    "completed":   False,
-                    "date":        date,
-                    "week_number": wk,
-                    "day_type":    t.get("day_type", "general"),
-                    "badge":       t.get("badge", "workout"),
-                    "created_at":  now_iso(),
-                })
-        if rows:
-            sb().table("tasks").insert(rows).execute()
-
-        return jsonify({"status": "saved", "count": len(rows), "date": date, "week": wk})
-    except Exception as e:
-        log.error("save_tasks error: %s", e)
-        return jsonify({"error": str(e)}), 500
+        today = member_today(data)
+        date = data.get("date", today)
+        wk = week_number(date)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid workout date."}), 400
+    if date != today:
+        return jsonify({"error": "The day has changed. Reload today's tasks."}), 409
+    try:
+        rows = sb().rpc("fitcore_save_tasks", {
+            "p_day": date, "p_items": tasks, "p_mode": mode
+        }).execute().data
+    except (APIError, httpx.HTTPError):
+        return jsonify({"error": "Could not save the checklist. Please retry."}), 503
+    return jsonify({"status": "saved", "count": len(rows), "tasks": rows, "date": date, "week": wk})
 
 @app.route("/tasks", methods=["GET"])
 def get_tasks():
@@ -493,19 +632,22 @@ def get_tasks():
             .eq("user_id", user_id) \
             .eq("date", date) \
             .order("created_at") \
+            .order("id") \
             .execute()
         return jsonify({"tasks": res.data or [], "date": date})
-    except Exception as e:
-        return jsonify({"error": str(e), "tasks": [], "date": date}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 @app.route("/tasks/update", methods=["POST"])
 def update_task():
-    data      = req_json()
+    data      = g.payload
     user_id = g.user_id
+    if not isinstance(data.get("completed"), bool):
+        return jsonify({"error": "Send a completed status."}), 400
     task_id   = data.get("task_id")
-    completed = bool(data.get("completed"))
+    completed = data["completed"]
 
-    if not task_id:
+    if not valid_id(task_id):
         return jsonify({"error": "task_id required"}), 400
 
     try:
@@ -519,18 +661,22 @@ def update_task():
 
         # Block edits on past dates
         task_date = check.data[0].get("date", "")
-        if task_date and task_date != today_str():
+        if task_date != member_today(data):
             return jsonify({"error": "Past tasks cannot be edited"}), 403
 
-        sb().table("tasks") \
+        updated = sb().table("tasks") \
             .update({"completed": completed}) \
             .eq("id", task_id) \
             .eq("user_id", user_id) \
+            .eq("date", task_date) \
             .execute()
-
+        if not updated.data:
+            return jsonify({"error": "Task no longer available."}), 404
         return jsonify({"status": "updated", "completed": completed})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    except ValueError:
+        return jsonify({"error": "Invalid UTC offset."}), 400
+    except (APIError, httpx.HTTPError):
+        return jsonify({"error": "Could not update your task. Please retry."}), 503
 
 @app.route("/tasks/history", methods=["GET"])
 def tasks_history():
@@ -595,19 +741,23 @@ def tasks_history():
             "by_day_type": by_day_type,
             "weekly_days": weekly_days,
         })
-    except Exception as e:
-        log.error("tasks_history error: %s", e)
-        return jsonify({"by_date": [], "by_day_type": [], "weekly_days": []}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 @app.route("/tasks/ai-feedback", methods=["POST"])
 def tasks_ai_feedback():
     """Called when user finishes their day — returns personalised feedback."""
-    data           = req_json()
+    data           = g.payload
     user_id = g.user_id
     completion_pct = data.get("completion_pct", 0)
     day_type       = data.get("day_type", "workout")
     tasks_done     = data.get("tasks_done", [])
     tasks_missed   = data.get("tasks_missed", [])
+    if not amount(completion_pct, 100) or day_type not in DAY_TYPES + ("workout",) or not all(
+        isinstance(items, list) and all(bounded_text(text, 500) for text in items)
+        for items in (tasks_done, tasks_missed)
+    ):
+        raise BadRequest()
 
     profile = get_profile(user_id)
     name    = profile.get("nickname") or profile.get("name") or ""
@@ -645,10 +795,12 @@ def tasks_ai_feedback():
 # ══════════════════════════════════════════════════════════════
 @app.route("/progress", methods=["POST"])
 def save_progress():
-    data         = req_json()
+    data         = g.payload
     user_id = g.user_id
     weight       = data.get("weight")
-    workout_done = bool(data.get("workout_done"))
+    workout_done = data.get("workout_done", False)
+    if not amount(weight, 1000) or not weight or not isinstance(workout_done, bool):
+        raise BadRequest()
     date         = data.get("date", today_str())
 
     try:
@@ -659,35 +811,36 @@ def save_progress():
             "date":         date,
         }, on_conflict="user_id,date").execute()
         return jsonify({"status": "saved", "date": date})
-    except Exception as e:
-        log.error("save_progress error: %s", e)
-        return jsonify({"error": str(e)}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 @app.route("/progress", methods=["GET"])
 def get_progress():
     user_id = g.user_id
-    limit   = min(int(request.args.get("limit", 90)), 365)
+    limit = history_limit(90)
     try:
         res = sb().table("progress").select("weight, workout_done, date") \
             .eq("user_id", user_id) \
-            .order("date") \
+            .order("date", desc=True) \
             .limit(limit) \
             .execute()
-        return jsonify({"progress": res.data or []})
-    except Exception as e:
-        return jsonify({"error": str(e), "progress": []}), 500
+        return jsonify({"progress": list(reversed(res.data or []))})
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 # ══════════════════════════════════════════════════════════════
 # MOOD LOG
 # ══════════════════════════════════════════════════════════════
 @app.route("/mood", methods=["POST"])
 def save_mood():
-    data    = req_json()
+    data    = g.payload
     user_id = g.user_id
     score   = data.get("score")
     date    = data.get("date", today_str())
 
-    if score is None:
+    if type(score) is not int or not 1 <= score <= 5 or not all(
+        bounded_text(data.get(k, ""), 2000) for k in ("emoji", "label", "note")
+    ):
         return jsonify({"error": "score required"}), 400
 
     try:
@@ -700,13 +853,13 @@ def save_mood():
             "note":    data.get("note", ""),
         }, on_conflict="user_id,date").execute()
         return jsonify({"status": "saved", "date": date})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 @app.route("/mood", methods=["GET"])
 def get_mood():
     user_id = g.user_id
-    limit   = int(request.args.get("limit", 30))
+    limit = history_limit(30)
     try:
         res = sb().table("mood_log").select("*") \
             .eq("user_id", user_id) \
@@ -714,17 +867,19 @@ def get_mood():
             .limit(limit) \
             .execute()
         return jsonify({"mood_log": res.data or []})
-    except Exception as e:
-        return jsonify({"error": str(e), "mood_log": []}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 # ══════════════════════════════════════════════════════════════
 # JOURNAL
 # ══════════════════════════════════════════════════════════════
 @app.route("/journal", methods=["POST"])
 def save_journal():
-    data    = req_json()
+    data    = g.payload
     user_id = g.user_id
-    text    = (data.get("text") or "").strip()
+    if not bounded_text(data.get("text"), 24000) or not bounded_text(data.get("mood", ""), 100):
+        raise BadRequest()
+    text = data["text"].strip()
     date    = data.get("date", today_str())
 
     if not text:
@@ -739,13 +894,13 @@ def save_journal():
             "created_at": now_iso(),
         }).execute()
         return jsonify({"status": "saved", "date": date})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 @app.route("/journal", methods=["GET"])
 def get_journal():
     user_id = g.user_id
-    limit   = int(request.args.get("limit", 20))
+    limit = history_limit(20)
     try:
         res = sb().table("journal").select("*") \
             .eq("user_id", user_id) \
@@ -753,12 +908,12 @@ def get_journal():
             .limit(limit) \
             .execute()
         return jsonify({"entries": res.data or []})
-    except Exception as e:
-        return jsonify({"error": str(e), "entries": []}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 # ══════════════════════════════════════════════════════════════
 # FOOD LOG
-# diet.html calls /diet/foodlog  →  alias to /food
+# The diet screen now saves through account_page_state and its trigger.
 # ══════════════════════════════════════════════════════════════
 def _save_food_items(user_id: str, items: list, date: str):
     rows = []
@@ -781,36 +936,23 @@ def _save_food_items(user_id: str, items: list, date: str):
 
 @app.route("/food", methods=["POST"])
 def save_food():
-    data    = req_json()
+    data    = g.payload
     user_id = g.user_id
     items   = data.get("items", [])
     date    = data.get("date", today_str())
-    if not items:
+    if not items or not valid_food(items):
         return jsonify({"error": "items required"}), 400
     try:
         count = _save_food_items(user_id, items, date)
         return jsonify({"status": "saved", "count": count, "date": date})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
-# ── Alias route called by diet.html ──────────────────────────
+# Legacy clients already write the same data to account_page_state.
+# Retiring the old delete-then-insert prevents an out-of-order retry from losing a meal.
 @app.route("/diet/foodlog", methods=["POST"])
 def diet_foodlog():
-    """Alias for /food — called directly by diet.html sync."""
-    data    = req_json()
-    user_id = g.user_id
-    items   = data.get("items", [])
-    date    = data.get("date", today_str())
-    try:
-        # Replace today's entire food log (sync = overwrite)
-        sb().table("food_log").delete() \
-            .eq("user_id", user_id) \
-            .eq("date", date) \
-            .execute()
-        count = _save_food_items(user_id, items, date)
-        return jsonify({"status": "synced", "count": count, "date": date})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    return jsonify({"error": "Refresh Fitcore to use the current food log."}), 410
 
 @app.route("/food", methods=["GET"])
 def get_food():
@@ -823,11 +965,14 @@ def get_food():
             .order("created_at") \
             .execute()
         return jsonify({"items": res.data or [], "date": date})
-    except Exception as e:
-        return jsonify({"error": str(e), "items": [], "date": date}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 @app.route("/food/<item_id>", methods=["DELETE"])
 def delete_food(item_id):
+    if len(item_id) > 19 or not item_id.isascii() or not item_id.isdecimal() or not valid_id(int(item_id)):
+        raise BadRequest()
+    item_id = int(item_id)
     user_id = g.user_id
     try:
         sb().table("food_log").delete() \
@@ -835,15 +980,17 @@ def delete_food(item_id):
             .eq("user_id", user_id) \
             .execute()
         return jsonify({"status": "deleted"})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 # ══════════════════════════════════════════════════════════════
 # MACRO TARGETS
 # ══════════════════════════════════════════════════════════════
 @app.route("/macros", methods=["POST"])
 def save_macros():
-    data    = req_json()
+    data = g.payload
+    if not all(amount(data.get(k)) for k in ("calories", "protein", "carbs", "fat")) or not bounded_text(data.get("goal", ""), 64):
+        raise BadRequest()
     user_id = g.user_id
     try:
         sb().table("macro_targets").upsert({
@@ -856,8 +1003,8 @@ def save_macros():
             "updated_at": now_iso(),
         }, on_conflict="user_id").execute()
         return jsonify({"status": "saved"})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 @app.route("/macros", methods=["GET"])
 def get_macros():
@@ -865,8 +1012,8 @@ def get_macros():
     try:
         res = sb().table("macro_targets").select("*").eq("user_id", user_id).execute()
         return jsonify({"targets": res.data[0] if res.data else None})
-    except Exception as e:
-        return jsonify({"error": str(e), "targets": None}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 # ══════════════════════════════════════════════════════════════
 # WATER LOG
@@ -874,9 +1021,11 @@ def get_macros():
 # ══════════════════════════════════════════════════════════════
 @app.route("/water", methods=["POST"])
 def save_water():
-    data    = req_json()
+    data    = g.payload
     user_id = g.user_id
-    cups    = int(data.get("cups", 0))
+    cups = data.get("cups")
+    if type(cups) is not int or not 0 <= cups <= 1000:
+        raise BadRequest()
     date    = data.get("date", today_str())
     try:
         sb().table("water_log").upsert({
@@ -885,8 +1034,8 @@ def save_water():
             "cups":    cups,
         }, on_conflict="user_id,date").execute()
         return jsonify({"status": "saved", "cups": cups, "date": date})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 # ── Alias route called by diet.html ──────────────────────────
 @app.route("/diet/water", methods=["POST"])
@@ -905,16 +1054,15 @@ def get_water():
             .execute()
         cups = res.data[0]["cups"] if res.data else 0
         return jsonify({"cups": cups, "date": date})
-    except Exception as e:
-        return jsonify({"error": str(e), "cups": 0, "date": date}), 500
+    except (APIError, httpx.HTTPError) as error:
+        return service_error(error)
 
 # ══════════════════════════════════════════════════════════════
 # ENTRY POINT
 # ══════════════════════════════════════════════════════════════
 if __name__ == "__main__":
     port  = int(os.environ.get("PORT", 5000))
-    debug = os.environ.get("DEBUG", "false").lower() == "true"
-    log.info("🚀  FITCORE.AI Backend v5.0 — port %d", port)
+    log.info("🚀  FITCORE.AI Backend v5.1 — port %d", port)
     log.info("Supabase: %s", "configured" if SUPABASE_URL and SUPABASE_KEY else "NOT CONFIGURED")
     log.info("🤖  Groq AI:  %s", "configured" if groq_client else "NOT CONFIGURED")
-    app.run(host="0.0.0.0", port=port, debug=debug)
+    app.run(host="0.0.0.0", port=port, debug=False)

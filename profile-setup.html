@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-vk0nAYNd9cCrET5xZT3FlM54GScn+k99QNKns/0HLxsG6QjEVXvO/krtKASJdJEQ'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
 <meta name="referrer" content="no-referrer">
 <style>html:not([data-fitcore-access]) { visibility: hidden; }</style>
 <script src="page-entry.js"></script>
@@ -372,7 +373,7 @@ header{
 <header>
   <a class="logo-wrap" href="index.html">
     <div class="logo-img-box">
-      <img src="logo.png" alt="FC" onerror="this.parentElement.style.display='none';document.getElementById('hdrFb').style.display='flex'">
+      <img src="logo.png" alt="FC" data-fallback="hdrFb">
     </div>
     <div class="logo-fallback" id="hdrFb" style="display:none;">
       <svg viewBox="0 0 24 24"><path d="M6 4v16M18 4v16M3 8h4M17 8h4M3 16h4M17 16h4"/></svg>
@@ -435,7 +436,7 @@ header{
     </div>
 
     <div class="step-nav">
-      <button class="btn-next" onclick="nextStep(1)">
+      <button class="btn-next" data-action="nextStep" data-arg="1">
         Next <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
     </div>
@@ -455,24 +456,24 @@ header{
           <label class="field-label">Weight</label>
           <input type="number" id="inputWeight" class="field-input" placeholder="e.g. 70" min="30" max="300">
           <div class="unit-toggle" id="weightUnitToggle">
-            <button class="ut-btn active" onclick="setUnit('weight','kg',this)">kg</button>
-            <button class="ut-btn" onclick="setUnit('weight','lbs',this)">lbs</button>
+            <button class="ut-btn active" data-action="setUnit" data-arg="weight">kg</button>
+            <button class="ut-btn" data-action="setUnit" data-arg="weight">lbs</button>
           </div>
         </div>
         <div class="field-wrap">
           <label class="field-label">Height</label>
           <input type="number" id="inputHeight" class="field-input" placeholder="e.g. 175" min="100" max="250">
           <div class="unit-toggle" id="heightUnitToggle">
-            <button class="ut-btn active" onclick="setUnit('height','cm',this)">cm</button>
-            <button class="ut-btn" onclick="setUnit('height','ft',this)">ft</button>
+            <button class="ut-btn active" data-action="setUnit" data-arg="height">cm</button>
+            <button class="ut-btn" data-action="setUnit" data-arg="height">ft</button>
           </div>
         </div>
       </div>
     </div>
 
     <div class="step-nav">
-      <button class="btn-back" onclick="prevStep(2)">← Back</button>
-      <button class="btn-next" onclick="nextStep(2)">
+      <button class="btn-back" data-action="prevStep" data-arg="2">← Back</button>
+      <button class="btn-next" data-action="nextStep" data-arg="2">
         Next <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
     </div>
@@ -487,7 +488,7 @@ header{
     <div class="step-sub">Your AI coach will optimise your workout split, nutrition targets, and recovery plan around this goal.</div>
 
     <div class="option-grid cols-1" id="goalGrid">
-      <div class="option-card" data-val="bulk" onclick="selectOption('goal','bulk',this)">
+      <div class="option-card" data-val="bulk" data-action="selectOption" data-arg="goal">
         <div class="oc-icon">💪</div>
         <div class="oc-text">
           <div class="oc-label">Bulk — Build Muscle</div>
@@ -495,7 +496,7 @@ header{
         </div>
         <div class="oc-check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
       </div>
-      <div class="option-card" data-val="cut" onclick="selectOption('goal','cut',this)">
+      <div class="option-card" data-val="cut" data-action="selectOption" data-arg="goal">
         <div class="oc-icon">🔥</div>
         <div class="oc-text">
           <div class="oc-label">Cut — Lose Fat</div>
@@ -503,7 +504,7 @@ header{
         </div>
         <div class="oc-check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
       </div>
-      <div class="option-card" data-val="maintain" onclick="selectOption('goal','maintain',this)">
+      <div class="option-card" data-val="maintain" data-action="selectOption" data-arg="goal">
         <div class="oc-icon">⚖️</div>
         <div class="oc-text">
           <div class="oc-label">Maintain — Stay Fit</div>
@@ -511,7 +512,7 @@ header{
         </div>
         <div class="oc-check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
       </div>
-      <div class="option-card" data-val="strength" onclick="selectOption('goal','strength',this)">
+      <div class="option-card" data-val="strength" data-action="selectOption" data-arg="goal">
         <div class="oc-icon">🏋️</div>
         <div class="oc-text">
           <div class="oc-label">Strength — Get Stronger</div>
@@ -519,7 +520,7 @@ header{
         </div>
         <div class="oc-check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
       </div>
-      <div class="option-card" data-val="endurance" onclick="selectOption('goal','endurance',this)">
+      <div class="option-card" data-val="endurance" data-action="selectOption" data-arg="goal">
         <div class="oc-icon">🏃</div>
         <div class="oc-text">
           <div class="oc-label">Endurance — Cardio & Stamina</div>
@@ -530,8 +531,8 @@ header{
     </div>
 
     <div class="step-nav">
-      <button class="btn-back" onclick="prevStep(3)">← Back</button>
-      <button class="btn-next" onclick="nextStep(3)">
+      <button class="btn-back" data-action="prevStep" data-arg="3">← Back</button>
+      <button class="btn-next" data-action="nextStep" data-arg="3">
         Next <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
     </div>
@@ -546,7 +547,7 @@ header{
     <div class="step-sub">Your plan will only include exercises you can actually do with the equipment you have access to.</div>
 
     <div class="option-grid cols-1" id="trainingGrid">
-      <div class="option-card" data-val="gym" onclick="selectOption('training_type','gym',this)">
+      <div class="option-card" data-val="gym" data-action="selectOption" data-arg="training_type">
         <div class="oc-icon">🏢</div>
         <div class="oc-text">
           <div class="oc-label">Gym — Full Equipment</div>
@@ -554,7 +555,7 @@ header{
         </div>
         <div class="oc-check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
       </div>
-      <div class="option-card" data-val="home_dumbbell" onclick="selectOption('training_type','home_dumbbell',this)">
+      <div class="option-card" data-val="home_dumbbell" data-action="selectOption" data-arg="training_type">
         <div class="oc-icon">🏠</div>
         <div class="oc-text">
           <div class="oc-label">Home — Dumbbells</div>
@@ -562,7 +563,7 @@ header{
         </div>
         <div class="oc-check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
       </div>
-      <div class="option-card" data-val="calisthenics" onclick="selectOption('training_type','calisthenics',this)">
+      <div class="option-card" data-val="calisthenics" data-action="selectOption" data-arg="training_type">
         <div class="oc-icon">🤸</div>
         <div class="oc-text">
           <div class="oc-label">Calisthenics / Bodyweight</div>
@@ -570,7 +571,7 @@ header{
         </div>
         <div class="oc-check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
       </div>
-      <div class="option-card" data-val="hybrid" onclick="selectOption('training_type','hybrid',this)">
+      <div class="option-card" data-val="hybrid" data-action="selectOption" data-arg="training_type">
         <div class="oc-icon">🔀</div>
         <div class="oc-text">
           <div class="oc-label">Hybrid — Mix it up</div>
@@ -581,8 +582,8 @@ header{
     </div>
 
     <div class="step-nav">
-      <button class="btn-back" onclick="prevStep(4)">← Back</button>
-      <button class="btn-next" onclick="nextStep(4)">
+      <button class="btn-back" data-action="prevStep" data-arg="4">← Back</button>
+      <button class="btn-next" data-action="nextStep" data-arg="4">
         Next <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
     </div>
@@ -597,7 +598,7 @@ header{
     <div class="step-sub">Be honest — this determines exercise complexity, volume, and rest times. There's no wrong answer.</div>
 
     <div class="option-grid cols-1" id="levelGrid">
-      <div class="option-card" data-val="beginner" onclick="selectOption('fitness_level','beginner',this)">
+      <div class="option-card" data-val="beginner" data-action="selectOption" data-arg="fitness_level">
         <div class="oc-icon">🌱</div>
         <div class="oc-text">
           <div class="oc-label">Beginner</div>
@@ -605,7 +606,7 @@ header{
         </div>
         <div class="oc-check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
       </div>
-      <div class="option-card" data-val="intermediate" onclick="selectOption('fitness_level','intermediate',this)">
+      <div class="option-card" data-val="intermediate" data-action="selectOption" data-arg="fitness_level">
         <div class="oc-icon">⚡</div>
         <div class="oc-text">
           <div class="oc-label">Intermediate</div>
@@ -613,7 +614,7 @@ header{
         </div>
         <div class="oc-check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
       </div>
-      <div class="option-card" data-val="advanced" onclick="selectOption('fitness_level','advanced',this)">
+      <div class="option-card" data-val="advanced" data-action="selectOption" data-arg="fitness_level">
         <div class="oc-icon">🔥</div>
         <div class="oc-text">
           <div class="oc-label">Advanced</div>
@@ -624,8 +625,8 @@ header{
     </div>
 
     <div class="step-nav">
-      <button class="btn-back" onclick="prevStep(5)">← Back</button>
-      <button class="btn-next" onclick="nextStep(5)">
+      <button class="btn-back" data-action="prevStep" data-arg="5">← Back</button>
+      <button class="btn-next" data-action="nextStep" data-arg="5">
         Next <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
     </div>
@@ -642,21 +643,20 @@ header{
     <div class="days-slider-wrap">
       <div class="days-display" id="daysDisplay">4</div>
       <div class="days-label" id="daysLabel">days per week — good balance of training and recovery</div>
-      <input type="range" class="days-slider" id="daysSlider" min="2" max="7" value="4"
-             oninput="updateDays(this.value)">
+      <input type="range" class="days-slider" id="daysSlider" min="2" max="7" value="4">
       <div class="days-ticks">
-        <span class="days-tick" onclick="setDays(2)">2</span>
-        <span class="days-tick" onclick="setDays(3)">3</span>
-        <span class="days-tick active" onclick="setDays(4)">4</span>
-        <span class="days-tick" onclick="setDays(5)">5</span>
-        <span class="days-tick" onclick="setDays(6)">6</span>
-        <span class="days-tick" onclick="setDays(7)">7</span>
+        <span class="days-tick" data-action="setDays" data-arg="2">2</span>
+        <span class="days-tick" data-action="setDays" data-arg="3">3</span>
+        <span class="days-tick active" data-action="setDays" data-arg="4">4</span>
+        <span class="days-tick" data-action="setDays" data-arg="5">5</span>
+        <span class="days-tick" data-action="setDays" data-arg="6">6</span>
+        <span class="days-tick" data-action="setDays" data-arg="7">7</span>
       </div>
     </div>
 
     <div class="step-nav">
-      <button class="btn-back" onclick="prevStep(6)">← Back</button>
-      <button class="btn-next" id="finishBtn" onclick="finishSetup()">
+      <button class="btn-back" data-action="prevStep" data-arg="6">← Back</button>
+      <button class="btn-next" id="finishBtn" data-action="finishSetup">
         <div class="spinner" id="finishSpinner"></div>
         <span id="finishBtnText">Build My Plan 🚀</span>
       </button>
@@ -697,12 +697,23 @@ header{
     <div class="done-title" id="doneTitle">You're all set! 🎉</div>
     <div class="done-sub" id="doneSub">Your personalised plan is ready. Head to the dashboard to see today's workout.</div>
     <div class="done-summary" id="doneSummary"></div>
-    <button class="btn-go" onclick="window.location.href='index.html'">Go to Dashboard →</button>
+    <button class="btn-go" data-action="dashboard">Go to Dashboard →</button>
   </div>
 
 </div><!-- /setup-container -->
 
 <script>
+bindActions({
+  finishSetup,
+  dashboard: () => { location.href = 'index.html'; },
+  nextStep: n => nextStep(Number(n)),
+  prevStep: n => prevStep(Number(n)),
+  selectOption: (key, card) => selectOption(key, card.dataset.val, card),
+  setDays: n => setDays(Number(n)),
+  setUnit: (field, btn) => setUnit(field, btn.textContent.trim(), btn)
+});
+document.getElementById('daysSlider').addEventListener('input', e => updateDays(e.target.value));
+
 const TOTAL_STEPS = 6;
 
 // ── STATE ──────────────────────────────────────────────────
@@ -721,9 +732,41 @@ let _auth = null;
 async function initAuth() {
   try { _auth = await handleSupabaseSession(); } catch { _auth = getLocalAuth(); }
   if (!_auth || !_auth.uid) { window.location.href = 'auth.html'; return false; }
-  // Pre-fill nickname from auth name
-  const nicknameEl = document.getElementById('inputNickname');
-  if (nicknameEl && _auth.name) nicknameEl.value = _auth.name.split(' ')[0];
+  const key = 'fitcore_profile_' + _auth.uid;
+  let saved = null;
+  try { saved = JSON.parse(fitcoreState.getItem(key)); } catch {}
+  if (!saved) {
+    // Older accounts can have a cloud profile without a copy in screen state.
+    const firstStep = document.getElementById('step1');
+    firstStep.inert = true;
+    try {
+      const result = await fitcoreFetch(BACKEND + '/profile/load');
+      if (!result.ok) throw new Error();
+      saved = (await result.json()).profile;
+    } catch {
+      showToast('Could not load your profile. Reload to try again.', 'error');
+    } finally {
+      firstStep.inert = false;
+    }
+  }
+  saved = saved || {};
+  document.getElementById('inputNickname').value = saved.nickname || _auth.name?.split(' ')[0] || '';
+  for (const field of ['Gender','Age','Weight','Height']) {
+    document.getElementById('input' + field).value = saved[field.toLowerCase()] ?? '';
+  }
+  for (const field of ['weight','height']) {
+    const unit = saved[field + '_unit'];
+    const buttons = document.querySelectorAll('#' + field + 'UnitToggle .ut-btn');
+    const button = Array.from(buttons).find(b => b.textContent.trim() === unit);
+    if (button) setUnit(field, unit, button);
+  }
+  for (const [field, step] of [['goal',3],['training_type',4],['fitness_level',5]]) {
+    const cards = document.querySelectorAll('#step' + step + ' .option-card');
+    const card = Array.from(cards).find(c => c.dataset.val === saved[field]);
+    if (card) selectOption(field, saved[field], card);
+  }
+  const days = Number(saved.days_per_week);
+  setDays(Number.isInteger(days) && days >= 2 && days <= 7 ? days : 4);
   return true;
 }
 
@@ -1011,7 +1054,8 @@ async function finishSetup() {
       body: JSON.stringify({
         message: prompt,
         user_id: userId,
-        page: 'workout'
+        page: 'workout',
+        history: []
       })
     });
 
@@ -1026,8 +1070,9 @@ async function finishSetup() {
     setGenStep(3, 'active'); setGenBar(70);
 
     const parsed = parsePlanText(planText);
-    fitcoreState.setItem('fitcore_plan_v1', planText);
-    if (parsed) fitcoreState.setItem('fitcore_plan_full_v1', JSON.stringify(parsed));
+    if (!parsed || !Object.values(parsed).some(tasks => tasks.length)) {
+      throw new Error('No exercises found in the plan.');
+    }
 
     setGenStep(3, 'done'); setGenBar(82);
     await sleep(400);
@@ -1035,25 +1080,7 @@ async function finishSetup() {
     // ── STEP 4: Save plan + today's tasks ─────────────────
     setGenStep(4, 'active'); setGenBar(90);
 
-    if (parsed) {
-      // Save full plan to backend
-      await fitcoreFetch(`${BACKEND}/plan/save`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: userId, plan: parsed, raw: planText })
-      }).catch(() => {});
-
-      // Save today's tasks
-      const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
-      const todayTasks = parsed[todayName] || [];
-      if (todayTasks.length) {
-        await fitcoreFetch(`${BACKEND}/tasks`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ user_id: userId, tasks: todayTasks })
-        }).catch(() => {});
-      }
-    }
+    await saveWorkoutPlan(parsed, planText);
 
     setGenStep(4, 'done'); setGenBar(100);
     await sleep(600);
@@ -1152,7 +1179,6 @@ function showToast(msg, type = '') {
   const ok = await initAuth();
   if (!ok) return;
   showStep(1);
-  updateDays(4);
 })();
 </script>
 </body>

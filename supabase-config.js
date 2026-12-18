@@ -216,6 +216,18 @@
     return send(request, session.access_token);
   }
 
+  function avatarUrl(value) {
+    if (typeof value !== 'string') return null;
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'https:' && !url.username && !url.password &&
+          (url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com'))) {
+        return url.href;
+      }
+    } catch { /* Use initials for invalid metadata. */ }
+    return null;
+  }
+
   async function prepareAccount(session, epoch) {
     const { data, error } = await getClient().auth.getUser(session.access_token);
     if (epoch !== generation) return null;
@@ -231,10 +243,12 @@
     }
     const meta = user.user_metadata || {};
     const provider = user.app_metadata?.provider || 'email';
+    const name = [meta.full_name, meta.name, meta.display_name, user.email?.split('@')[0]]
+      .find(value => typeof value === 'string' && value.trim());
     const snapshot = Object.freeze({
       uid: user.id, email: user.email || '', provider, mode: provider,
-      name: meta.full_name || meta.name || meta.display_name || user.email?.split('@')[0] || 'Member',
-      picture: meta.avatar_url || meta.picture || null,
+      name: name?.trim().slice(0, 120) || 'Member',
+      picture: avatarUrl(meta.avatar_url || meta.picture),
     });
     verifiedUid = user.id;
     if (!recovery) {

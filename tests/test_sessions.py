@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -94,6 +95,72 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.databases[-1][2].table.assert_not_called()
 
+    def test_checklist_uses_member_day_and_returns_the_whole_saved_list(self):
+        db = Mock()
+        tasks = [{"task_text": "Rows"}]
+        rows = [{"id": 1, "task_text": "Planks", "completed": True}, {"id": 2, **tasks[0]}]
+        db.rpc.return_value.execute.return_value = SimpleNamespace(data=rows)
+        headers = {"Authorization": "Bearer synthetic"}
+        with patch.object(service, "SyncPostgrestClient", return_value=db), \
+             patch.object(service, "datetime", wraps=datetime) as clock:
+            clock.utcnow.return_value = datetime(2026, 12, 17, 23, 5)
+            for mode in ("custom", "plan", "seed"):
+                payload = {"user_id": "other", "mode": mode, "tasks": tasks,
+                           "date": "2026-12-18", "utc_offset_minutes": 330}
+                result = self.client.post("/tasks/checklist", headers=headers, json=payload)
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(result.get_json()["tasks"], rows)
+                db.rpc.assert_called_with("fitcore_save_tasks", {
+                    "p_day": "2026-12-18", "p_mode": mode, "p_items": tasks
+                })
+            db.table.assert_not_called()
+
+    def test_checklist_rejects_invalid_or_stale_requests_without_writing(self):
+        for extra, status in (({"tasks": []}, 400), ({"tasks": [{"task_text": " "}]}, 400),
+                              ({"date": None}, 400), ({"mode": "remove"}, 400),
+                              ({"utc_offset_minutes": 841}, 400), ({"date": "2001-01-01"}, 409)):
+            with self.subTest(extra=extra):
+                result = self.client.post("/tasks/checklist", headers={"Authorization": "Bearer synthetic"},
+                                          json={"tasks": [{"task_text": "Rows"}], **extra})
+                self.assertEqual(result.status_code, status)
+                self.databases[-1][2].rpc.assert_not_called()
+                self.databases[-1][2].table.assert_not_called()
+
+    def test_checklist_does_not_report_success_on_database_failure(self):
+        db = Mock()
+        db.rpc.return_value.execute.side_effect = httpx.ConnectError("database unavailable")
+        with patch.object(service, "SyncPostgrestClient", return_value=db):
+            result = self.client.post("/tasks", headers={"Authorization": "Bearer synthetic"},
+                                      json={"tasks": [{"task_text": "Rows"}]})
+            self.assertEqual(result.status_code, 503)
+            self.assertEqual(db.rpc.call_args.args[1]["p_mode"], "custom")
+            db.table.assert_not_called()
+
+    def test_completion_checks_ownership_and_day_on_the_write(self):
+        db = Mock()
+        table = db.table.return_value
+        lookup = table.select.return_value.eq.return_value.eq.return_value
+        lookup.execute.return_value = SimpleNamespace(data=[{"id": 12, "date": "2026-12-18"}])
+        update = table.update.return_value
+        update.eq.return_value = update
+        update.execute.return_value = SimpleNamespace(data=[{"id": 12, "completed": True}])
+        headers = {"Authorization": "Bearer synthetic"}
+        with patch.object(service, "SyncPostgrestClient", return_value=db), \
+             patch.object(service, "datetime", wraps=datetime) as clock:
+            clock.utcnow.return_value = datetime(2026, 12, 17, 23, 5)
+            payload = {"task_id": 12, "completed": True, "user_id": "other"}
+            stale = self.client.post("/tasks/update", headers=headers, json=payload)
+            self.assertEqual(stale.status_code, 403)
+            table.update.assert_not_called()
+            payload["utc_offset_minutes"] = 330
+            saved = self.client.post("/tasks/update", headers=headers, json=payload)
+            self.assertEqual(saved.status_code, 200)
+            self.assertEqual([c.args for c in update.eq.call_args_list],
+                             [("id", 12), ("user_id", self.user_id), ("date", "2026-12-18")])
+            update.execute.return_value.data = []
+            missing = self.client.post("/tasks/update", headers=headers, json=payload)
+            self.assertEqual(missing.status_code, 404)
+
     def test_profile_query_is_scoped_to_verified_identity(self):
         scoped_db = Mock()
         query = scoped_db.table.return_value.select.return_value.eq
@@ -104,6 +171,91 @@ class SessionTests(unittest.TestCase):
             response = self.client.get("/profile/load", headers={"Authorization": "Bearer synthetic"})
         self.assertEqual(response.get_json(), {"profile": {"nickname": "Member"}})
         query.assert_called_once_with("user_id", self.user_id)
+
+    def test_untrusted_browser_origin_and_protected_response_headers(self):
+        url = "/profile/load"
+        origin = "https://anmol4903q.github.io"
+        for origin_header in ("null", "https://other.example.test", origin + ".example.test"):
+            denied = self.client.options(url, headers={"Origin": origin_header})
+            self.assertEqual(denied.status_code, 403)
+            self.assertNotIn("Access-Control-Allow-Origin", denied.headers)
+        allowed = self.client.options(url, headers={"Origin": origin})
+        self.assertEqual(allowed.headers["Access-Control-Allow-Origin"], origin)
+        self.assertIn("Authorization", allowed.headers["Access-Control-Allow-Headers"])
+        private = self.client.get(url, headers={"Origin": origin})
+        self.assertEqual(private.status_code, 401)
+        self.assertTrue(private.cache_control.no_store)
+        self.assertEqual(private.headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(self.auth_calls, [])
+
+    def test_malformed_filters_and_unscoped_deletes_are_rejected(self):
+        headers = {"Authorization": "Bearer synthetic"}
+        for path, method, body in [
+            ("/tasks?date=2026-02-30", "GET", None),
+            ("/food?date=today", "GET", None),
+            ("/food/invalid", "DELETE", None),
+            ("/tasks/update", "POST", {"task_id": True, "completed": True}),
+            ("/history?page=unknown", "GET", None),
+            ("/clear", "POST", {}),
+            ("/clear", "POST", {"page": ["all"]}),
+            ("/water", "POST", {"cups": -1}),
+            ("/journal", "POST", ["not an object"]),
+            ("/food", "POST", {"items": [None]}),
+        ]:
+            with self.subTest(path=path):
+                response = self.client.open(path, method=method, json=body, headers=headers)
+                self.assertEqual(response.status_code, 400)
+        for _, _, db in self.databases:
+            db.table.assert_not_called()
+            db.rpc.assert_not_called()
+
+    def test_text_and_owner_are_database_parameters(self):
+        text = "O'Brien / rest & recovery (1, 2) <em>great</em>"
+        response = self.client.post("/journal", headers={"Authorization": "Bearer synthetic"},
+                                    json={"user_id": "other", "text": text})
+        self.assertEqual(response.status_code, 200)
+        db = self.databases[-1][2]
+        db.table.assert_called_once_with("journal")
+        insert = db.table.return_value.insert.call_args.args[0]
+        self.assertEqual(insert["user_id"], self.user_id)
+        self.assertEqual(insert["text"], text)
+
+    def test_database_failures_are_private_and_oversized_bodies_are_rejected(self):
+        db = Mock()
+        db.table.side_effect = httpx.ConnectError("private diagnostic")
+        headers = {"Authorization": "Bearer synthetic"}
+        with patch.object(service, "SyncPostgrestClient", return_value=db), self.assertLogs("fitcore") as logs:
+            response = self.client.get("/food", headers=headers)
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("private diagnostic", response.get_data(as_text=True) + str(logs.output))
+        oversized = self.client.post("/journal", json={"text": "x" * (256 * 1024)}, headers=headers)
+        self.assertEqual(oversized.status_code, 413)
+
+    def test_chat_instructions_come_from_the_server_and_calls_are_bounded(self):
+        headers = {"Authorization": "Bearer synthetic"}
+        model = Mock()
+        model.chat.completions.create.return_value.choices = [SimpleNamespace(message=SimpleNamespace(content="OK"))]
+        with patch.object(service, "groq_client", model), patch.object(service, "get_profile", return_value={}), \
+             patch.object(service, "get_history") as previous, patch.object(service, "_ai_windows", service.OrderedDict()):
+            bad = {"message": "Hi", "history": [{"role": "system", "content": "untrusted"}]}
+            self.assertEqual(self.client.post("/chat", headers=headers, json=bad).status_code, 400)
+            model.chat.completions.create.assert_not_called()
+            body = {"message": "Hi", "history": [], "system_override": "untrusted"}
+            response = self.client.post("/chat", headers=headers, json=body)
+            self.assertEqual(response.status_code, 200)
+            previous.assert_not_called()
+            messages = model.chat.completions.create.call_args.kwargs["messages"]
+            self.assertEqual(messages, [{"role": "system", "content": service.SYSTEM_PROMPT},
+                                        {"role": "user", "content": "Hi"}])
+            for _ in range(13):
+                self.assertTrue(service.allow_ai_request(self.user_id))
+            response = self.client.post("/chat", headers=headers, json=body)
+            self.assertEqual(response.status_code, 429)
+            self.assertTrue(service.allow_ai_request("another-account"))
+
+    def test_static_pages_enforce_current_script_policy(self):
+        from security_policy import check
+        check()
 
     def test_auth_failure_does_not_open_a_database(self):
         for auth_status, expected in ((401, 401), (503, 503)):
