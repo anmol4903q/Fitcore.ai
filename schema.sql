@@ -3,9 +3,8 @@ BEGIN;
 CREATE TABLE IF NOT EXISTS public.users (
   id          UUID PRIMARY KEY,
   name        TEXT,
-  email       TEXT,
   picture     TEXT,
-  provider    TEXT DEFAULT 'email',
+  provider    TEXT,
   created_at  TIMESTAMPTZ DEFAULT NOW(),
   updated_at  TIMESTAMPTZ DEFAULT NOW()
 );
@@ -230,8 +229,9 @@ BEGIN
 END;
 $$;
 
--- Authentication owns email uniqueness. Historical/public profile emails are metadata.
-ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_email_key;
+-- Provider is set by the verified sync endpoint. Existing installations
+-- may retain a legacy contact column until its contents are reviewed.
+ALTER TABLE public.users ALTER COLUMN provider DROP DEFAULT;
 
 -- Enforce ownership on new rows while preserving legacy rows without an Auth identity.
 DO $$
@@ -257,6 +257,11 @@ LANGUAGE plpgsql
 SECURITY DEFINER SET search_path = ''
 AS $$
 BEGIN
+  -- Keep password and email-link signups out even if the Email provider is
+  -- accidentally enabled in the dashboard. Auth itself stores the Google email.
+  IF NEW.raw_app_meta_data ->> 'provider' = 'email' THEN
+    RAISE EXCEPTION 'Use Google to sign in.';
+  END IF;
   INSERT INTO public.users (id) VALUES (NEW.id) ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
 END;
@@ -295,6 +300,15 @@ BEGIN
       'CREATE POLICY fitcore_own_rows ON public.%I FOR ALL TO authenticated
          USING ((SELECT auth.uid()) = %I) WITH CHECK ((SELECT auth.uid()) = %I)',
       table_name, owner_column, owner_column
+    );
+    EXECUTE format('DROP POLICY IF EXISTS fitcore_google_required ON public.%I', table_name);
+    EXECUTE format(
+      $policy$CREATE POLICY fitcore_google_required ON public.%I AS RESTRICTIVE FOR ALL TO authenticated
+        USING ((SELECT auth.jwt() -> 'app_metadata' ->> 'provider' = 'google'
+                AND auth.jwt() -> 'amr' @> '[{"method":"oauth"}]'::jsonb))
+        WITH CHECK ((SELECT auth.jwt() -> 'app_metadata' ->> 'provider' = 'google'
+                     AND auth.jwt() -> 'amr' @> '[{"method":"oauth"}]'::jsonb))$policy$,
+      table_name
     );
     -- A restrictive policy keeps any additional permissive policy from widening ownership.
     EXECUTE format('DROP POLICY IF EXISTS fitcore_owner_required ON public.%I', table_name);

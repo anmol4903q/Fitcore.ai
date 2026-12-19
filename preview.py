@@ -3,6 +3,7 @@ import os
 import re
 from pathlib import Path
 
+import httpx
 from flask import Flask, Response, abort, jsonify, request, send_from_directory
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
 
@@ -34,7 +35,6 @@ def settings(env):
         "supabaseUrl": PREVIEW_PROJECT,
         "supabaseAnonKey": key,
         "preview": True,
-        "googleEnabled": env.get("PREVIEW_GOOGLE_ENABLED") == "yes",
         "aiEnabled": bool(env.get("GROQ_API_KEY")),
     }
 
@@ -77,7 +77,17 @@ def build():
 
     @frontend.get("/public-config.json")
     def public_config():
-        return jsonify(config)
+        # Read public provider status so enabling Google needs no new deployment.
+        enabled = False
+        try:
+            result = api.auth_http.get(
+                PREVIEW_PROJECT + "/auth/v1/settings",
+                headers={"apikey": config["supabaseAnonKey"]}, timeout=5.0,
+            )
+            enabled = result.is_success and result.json().get("external", {}).get("google") is True
+        except (httpx.HTTPError, ValueError, AttributeError):
+            pass
+        return jsonify({**config, "googleEnabled": enabled})
 
     @frontend.get("/", defaults={"name": "app.html"})
     @frontend.get("/<name>")
@@ -88,6 +98,6 @@ def build():
             return send_from_directory(ROOT, name)
         abort(404)
 
-    # Avoid Flask's default redirect from /app.html to / on email callbacks.
+    # Avoid Flask's default redirect from /app.html to / on Google callbacks.
     frontend.url_map.redirect_defaults = False
     return DispatcherMiddleware(frontend, {"/api": api.app})

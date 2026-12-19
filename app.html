@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-qcaxZqsPFAdRblJsw69jqIXW1WD7ixULbuEreUT0d1xGdLu+ThYzi6Iob4K4door' 'sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ' 'sha384-AMppE3VcFIjLqnuIe9JXA5s3aQOmDYNKKcXroeylPrnsYAxD4a7CM1GePeZCT5OM'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-qcaxZqsPFAdRblJsw69jqIXW1WD7ixULbuEreUT0d1xGdLu+ThYzi6Iob4K4door' 'sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ' 'sha384-KSPxYayPD0+kptS3nyEm73zIvI2lTWw48pUAuuEG/EbPzrHSg9utC+uzadlsOVNl'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="logo.png">
@@ -104,10 +104,13 @@
           mount('auth.html');
         });
         const user = await FitcoreAuth.ready();
-        if (FitcoreAuth.isRecovering() || query.get('recovery') === '1') mount('auth.html?recovery=1');
-        else if (user) mount(window.fitcoreDestination());
+        if (user) mount(window.fitcoreDestination());
         else mount('auth.html');
       } catch (error) {
+        if (error.cause === 'oauth') {
+          mount('auth.html?error=oauth');
+          return;
+        }
         frame.hidden = true;
         statusText.textContent = error.message || 'Fitcore could not connect. Please try again.';
         retry.hidden = false;

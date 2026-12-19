@@ -325,6 +325,7 @@ const views={
 function remember(){for(const el of $$('input[id]',pg))drafts[el.id]=el.value}
 function draw(reset=false,skip=[]){
   const y=pg.scrollTop, prev=document.activeElement
+  const oldBar=$('.today .bar i',pg)?.style.width
   const restore=!reset&&pg.contains(prev)&&prev!==pg
   const form=prev?.form?.id
   const sel=prev?.selectionStart
@@ -339,6 +340,20 @@ function draw(reset=false,skip=[]){
   for(const detail of $$('details',pg)){
     const state=oldDetails.find(a=>a[0]===$('summary',detail).textContent)
     if(state)detail.open=state[1]
+  }
+  // A checklist redraw replaces its progress element. Animate from its last
+  // fraction without forcing layout or replaying the whole page transition.
+  const fill=$('.today .bar i',pg)
+  if(!reset&&oldBar&&fill&&oldBar!==fill.style.width&&!root.classList.contains('instant')&&
+     !matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const before=parseFloat(oldBar),after=parseFloat(fill.style.width)
+    if(Number.isFinite(before)&&Number.isFinite(after)){
+      const scale=Math.max(before,after)
+      if(scale>0)fill.animate([
+        {width:scale+'%',transform:'scaleX('+before/scale+')'},
+        {width:scale+'%',transform:'scaleX('+after/scale+')'}
+      ],{duration:280,easing:'cubic-bezier(.2,.7,.2,1)'})
+    }
   }
   pg.scrollTop=reset?0:y
   if(restore){
@@ -453,6 +468,7 @@ async function checkTask(input) {
     task.completed=completed
     updateToday()
     draw()
+    if(completed)$('[data-act=chk]')[Number(input.dataset.i)]?.classList.add('just-checked')
     if(finished()) toast('Workout complete.')
   } catch {
     input.checked=task.completed
@@ -560,8 +576,12 @@ document.addEventListener('click',event=>{
         if(next===S.mode) break
         try { await loadMessages(next) }
         catch { return toast('Couldn’t load this chat. Try again.','error') }
+        const forward=next>S.mode
         S.mode=next
         draw()
+        const chat=$('#chat')
+        chat.style.setProperty('--slide',forward?'12px':'-12px')
+        chat.classList.add('new-topic')
         pg.scrollTop=pg.scrollHeight
         break
       }

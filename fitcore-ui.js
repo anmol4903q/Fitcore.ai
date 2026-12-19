@@ -22,20 +22,23 @@ const goals={bulk:'Build muscle',cut:'Lose fat',maintain:'Stay fit',strength:'Bu
 window.FitcoreUI=Object.freeze({html:esc,icon:ic,mark,goals:Object.freeze(goals)})
 
 
-// Monitor only active motion. Slow frames switch this tab to instant UI changes.
-let monitoring=false
+// Ignore an isolated slow frame during page load. Back off only for the
+// current burst of motion and recover on subsequent interactions.
+let sampling=false
 function sampleMotion(){
-  if(monitoring||reduce.matches||root.classList.contains('instant')||document.hidden)return
-  monitoring=true
-  let last=0
+  if(sampling||reduce.matches||root.classList.contains('instant')||document.hidden)return
+  sampling=true
+  let last=0,slow=0
   function tick(time){
-    if(document.hidden||!document.getAnimations().some(a=>a.playState==='running')){
-      monitoring=false
+    if(document.hidden||reduce.matches||!document.getAnimations().some(a=>a.playState==='running')){
+      sampling=false
       return
     }
-    if(last&&time-last>1000/24){
+    slow=last&&time-last>1000/24?slow+1:0
+    if(slow>=3){
       root.classList.add('instant')
-      monitoring=false
+      setTimeout(()=>root.classList.remove('instant'),600)
+      sampling=false
       return
     }
     last=time
@@ -45,5 +48,4 @@ function sampleMotion(){
 }
 document.addEventListener('animationstart',sampleMotion)
 document.addEventListener('transitionrun',sampleMotion)
-
 })()

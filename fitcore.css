@@ -229,13 +229,8 @@ p.fine{margin-top:12px}
 .previewline{display:flex;align-items:center;gap:8px}
 .google{background:var(--bg);color:var(--t);border:1px solid var(--line);width:100%;min-height:48px;gap:11px}
 .google svg{flex:none}
-.divider{display:flex;align-items:center;gap:12px;font-size:var(--small);color:var(--m);margin:16px 0 0}
-.divider:before,.divider:after{content:"";height:1px;flex:1;background:var(--b)}
 .field{margin-top:16px}
-.divider+.field{margin-top:8px}
-.pass{letter-spacing:3px}
 .entry .mainlink{min-height:48px;width:100%;margin:24px 0 0}
-.switchline{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--m);margin-top:12px;flex-wrap:wrap}
 .field .row:has(.textlink){margin-block:-11px}
 .privacy{text-align:center}
 .setup-screen{max-width:1440px;margin:auto}
@@ -376,10 +371,7 @@ dialog .ib{margin-right:-7px}
  .entry{padding:21px 0}
  .entry p{margin-bottom:19px}
  .entry .field{margin-top:13px}
- .entry .divider+.field{margin-top:6px}
  .entry .mainlink{margin-top:20px}
- .entry .divider{margin-top:12px}
- .entry .switchline{margin-top:9px}
  .setup-entry>.bar{margin:10px 0 22px}
  .pickgroup{margin-top:14px}
  .pick{gap:5px}
@@ -405,7 +397,6 @@ dialog .ib{margin-right:-7px}
  .pick{gap:4px}
  .pick button{padding-inline:1px}
  .chips button{padding-inline:6px}
- .entry .switchline,.entry .textlink{font-size:var(--small)}
  .dots>div{min-width:0}
  .field input{padding-inline:7px}
  .toast{font-size:var(--small)}
@@ -469,18 +460,35 @@ html:not([data-fitcore-access]){visibility:hidden}
  .top .logo{font-size:var(--body)}
 }
 @media(prefers-reduced-motion:no-preference){
- @keyframes appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+ @keyframes appear{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
  @keyframes reveal{from{opacity:0}to{opacity:1}}
- .canvas,.gateway .entry,dialog[open]{animation:appear .22s var(--ease)}
+ .canvas,.gateway .entry,.setup-entry:not([hidden]),dialog[open]{animation:appear .32s var(--ease)}
+ .brand-side .track{animation:track-in .52s var(--ease)}
+ @keyframes track-in{from{opacity:0;transform:translate3d(0,22px,0) rotate(-4deg)}}
+ @keyframes slide-in{from{opacity:0;transform:translate3d(var(--slide,12px),0,0)}}
+ .canvas.ready .chat.new-topic{animation:slide-in .24s var(--ease)}
+ .routine summary:before{transition:transform .2s var(--ease)}
+ @keyframes notify-in{from{opacity:0;transform:translate(-50%,8px)}}
+ .toast.show{animation:notify-in .2s var(--ease)}
+ .today .swi input.just-checked{animation:tick-in .22s var(--ease)}
+ @keyframes tick-in{from{transform:scale(.82)}70%{transform:scale(1.1)}}
+ .seg a.on .ic{animation:tick-in .28s var(--ease)}
+ .canvas:not(.ready) .bub:last-child, .new-topic .bub:last-child{animation:none}
  aside .who,aside .long,.top .logo,details[open]>*:not(summary){animation:reveal .2s var(--ease)}
- .bar i{transition:width .25s var(--ease)}
- .seg a,.seg button,.btn,.ib,.card,.sw:before,body,aside,.top{transition:background-color .18s var(--ease),color .18s var(--ease),border-color .18s var(--ease)}
+ .bar i{transform-origin:left}
+ .canvas:not(.ready) .bar i,.setup-entry .bar i{animation:fill-in .4s var(--ease)}
+ @keyframes fill-in{from{transform:scaleX(0)}}
+ .seg a,.seg button,.btn,.ib,.card,.sw:before,body,aside,.top,.swi,.routine,.bub,.menu,.tag,.main,.chips,.bar,.li,input{
+  transition:background-color .22s var(--ease),color .22s var(--ease),border-color .22s var(--ease)
+ }
+ .btn,.ib,.pbtn,.heart svg,.seg button,.google{
+  transition:transform .17s var(--ease),background-color .2s var(--ease),color .2s var(--ease),border-color .2s var(--ease)
+ }
+ .pbtn:active:not(:disabled),.heart:active svg,.seg button:active{transform:scale(.96)}
+ .sw i{transition:transform .23s var(--ease),background-color .2s var(--ease)}
  .btn:active:not(:disabled),.ib:active:not(:disabled){transform:scale(.98)}
 }
 
-.password-box{position:relative;display:flex;align-items:center}
-.password-box .ib{position:absolute;right:2px}
-.field .password-box input{padding-right:48px}
 .pick:has([data-k=goal]),.pick:has([data-k=place]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .pick:has([data-k=goal]) button:last-child{grid-column:span 2}
 .pick:has([data-k=gender]){flex-wrap:wrap}
@@ -510,6 +518,6 @@ html:not([data-fitcore-access]){visibility:hidden}
 }
 @media(min-width:761px) and (min-height:631px) and (prefers-reduced-motion:no-preference){
  @keyframes reposition{from{transform:translateX(var(--offset));opacity:.82}to{transform:translateX(0);opacity:1}}
- .main.shifting{--offset:-16px;animation:reposition .22s var(--ease)}
- .nosb .main.shifting{--offset:16px}
+ .main.shifting{--offset:-22px;animation:reposition .29s var(--ease)}
+ .nosb .main.shifting{--offset:22px}
 }

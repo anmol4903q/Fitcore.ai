@@ -9,18 +9,28 @@ const { chromium } = require('playwright');
 const root = path.join(__dirname, '..');
 const origin = 'https://fitcore.test';
 const base = origin + '/Fitcore.ai/';
-const config = JSON.parse(readFileSync(path.join(root, 'public-config.json'), 'utf8'));
+const config = {
+  ...JSON.parse(readFileSync(path.join(root, 'public-config.json'), 'utf8')),
+  supabaseUrl: 'https://project.supabase.test', googleEnabled: true
+};
 const shell = readFileSync(path.join(root, 'app.html'), 'utf8');
 
 // Use Fitcore's real storage adapter, shell, redirects, account state and fetch wrapper.
 // Replace just the external SDK and its pinned digest in the test response.
 function syntheticSDK() {
-  const user = { id: 'test-member', email: 'member@example.test', user_metadata: { full_name: 'Taylor' } };
+  const user = {
+    id: 'test-member', email: 'member@example.test', app_metadata: { provider: 'google' },
+    user_metadata: { full_name: 'Taylor' }
+  };
   window.supabase = { createClient(_url, _key, { auth: settings }) {
     const { storage, storageKey } = settings;
     const read = () => JSON.parse(storage.getItem(storageKey));
-    function login({ email, password }) {
-      if (email !== user.email || password !== 'Testing123!') throw Error('Unexpected credentials');
+    const verifierKey = storageKey + '-code-verifier';
+    function exchangeCodeForSession(code) {
+      if (code !== 'mock-code' || storage.getItem(verifierKey) !== 'mock-verifier') {
+        throw Error('Missing PKCE verification on callback');
+      }
+      storage.removeItem(verifierKey);
       const session = {
         access_token: 'test-access', refresh_token: 'test-refresh', user,
         expires_at: Math.floor(Date.now() / 1000) + 3600
@@ -31,11 +41,15 @@ function syntheticSDK() {
     return {
       auth: {
         onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; },
-        signUp(data) {
-          if (!data.options.emailRedirectTo.includes('setup=1')) throw Error('Missing signup redirect');
-          return login(data);
+        signInWithOAuth({ provider, options }) {
+          if (provider !== 'google' || settings.flowType !== 'pkce') throw Error('Expected Google with PKCE');
+          storage.setItem(verifierKey, 'mock-verifier');
+          const url = new URL('/auth/v1/authorize', _url);
+          url.searchParams.set('provider', provider);
+          url.searchParams.set('redirect_to', options.redirectTo);
+          return { data: { url: url.href } };
         },
-        signInWithPassword: login,
+        exchangeCodeForSession,
         getSession() { return { data: { session: read() } }; },
         getUser(token) { return { data: { user: token === 'test-access' ? user : null } }; },
         signOut() { storage.removeItem(storageKey); }
@@ -57,7 +71,7 @@ async function installFixtures(context) {
   const digest = 'sha384-' + createHash('sha384').update(sdk).digest('base64');
   const [, sdkURL, pin] = shell.match(/<script src="(https:[^"]+supabase-js[^"]+)"[^>]*integrity="([^"]+)"/);
   const state = new Map();
-  const fixture = { errors: [], weights: [], plan:null, generations: 0, planWrites:0, profile: {}, saves: 0, tasks: [
+  const fixture = { errors: [], authorizations: 0, weights: [], plan:null, generations: 0, planWrites:0, profile: {}, saves: 0, tasks: [
     { id: 1, task_text: 'Squats', day_type: 'legs', badge: 'workout', completed: false }
   ] };
   await context.exposeFunction('testState', (uid, action, key, value) => {
@@ -78,9 +92,23 @@ async function installFixtures(context) {
     const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Authorization, Content-Type' };
     const json = (body, status = 200) => route.fulfill({ json: body, headers, status });
     if (url.href === sdkURL) return route.fulfill({ body: sdk, contentType: 'application/javascript', headers });
+    if (url.origin === config.supabaseUrl && url.pathname === '/auth/v1/authorize') {
+      fixture.authorizations++;
+      assert.equal(request.frame(), request.frame().page().mainFrame());
+      assert.equal(url.searchParams.get('provider'), 'google');
+      const callback = new URL(url.searchParams.get('redirect_to'));
+      assert.equal(callback.origin + callback.pathname, base + 'app.html');
+      callback.searchParams.set('code', 'mock-code');
+      // Navigate from a test provider document so the return trip is also intercepted.
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<script>location.replace(' + JSON.stringify(callback.href) + ')</script>'
+      });
+    }
     if (url.origin === origin) {
       const file = path.basename(url.pathname);
       if (file === 'favicon.ico') return route.fulfill({ status: 204 });
+      if (file === 'public-config.json') return json({ ...config, googleEnabled: !fixture.googleOffline });
       if (file === 'app.html') return route.fulfill({ body: shell.replaceAll(pin, digest), contentType: 'text/html' });
       if (/^[\w.-]+\.(html|css|js|json|png)$/.test(file)) return route.fulfill({ path: path.join(root, file) });
     }
@@ -144,15 +172,22 @@ async function exercise(context, fixture) {
   const lookup = selector => screen.locator(selector);
   const action = name => lookup('[data-act=' + name + ']');
   const visible = selector => lookup(selector).waitFor({ state: 'visible' });
-  await visible('#authform');
-  assert.equal(await action('google').isVisible(), true);
-  await action('join').click();
-  await lookup('#regName').fill('Taylor');
-  await lookup('#regEmail').fill('member@example.test');
-  await lookup('#regPass').fill('Testing123!');
-  await action('signup').click();
+  await visible('[data-act=google]');
+  assert.equal(await lookup('input, [data-act=join], [data-act=forgot]').count(), 0);
+  assert.equal(await lookup('button').count(), 1);
+  assert.equal(await lookup('.entry').evaluate(el => getComputedStyle(el).animationName), 'appear');
+  fixture.googleOffline = true;
+  await page.reload();
+  await lookup('.entry [role=status]').filter({ hasText: /not available/i }).waitFor();
+  assert.equal(await action('google').isDisabled(), true);
+  assert.equal(await lookup('input').count(), 0);
+  fixture.googleOffline = false;
+  await page.reload();
+  await action('google').click();
 
   await lookup('#alias').fill('Taylor');
+  assert.equal(fixture.authorizations, 1);
+  assert.equal(new URL(page.url()).searchParams.has('code'), false);
   await lookup('#age').fill('25');
   await lookup('#height').fill('176');
   await lookup('#weight').fill('72');
@@ -172,6 +207,7 @@ async function exercise(context, fixture) {
   assert.equal(await action('theme').count(), 0);
   assert.equal(await lookup('nav a[href="profile.html"]').count(), 0);
   await action('sb').click();
+  assert.equal(await lookup('.main').evaluate(el => getComputedStyle(el).animationName), 'reposition');
   await visible('.top a.logo svg');
   assert.match(await lookup('.top a.logo').textContent(), /fitcore/i);
   assert.equal(await lookup('a.logo:visible').count(), 1);
@@ -217,6 +253,9 @@ async function exercise(context, fixture) {
   assert.ok(mark.x >= 0 && mark.x < 48 && mark.y >= 0 && mark.y < 72);
   assert.equal(await mobile.locator('#pg').evaluate(el => el.scrollWidth <= el.clientWidth), true);
   assert.equal(await mobile.locator('[data-act=theme]').count(), 0);
+  assert.equal(await mobile.locator('.canvas').evaluate(el => getComputedStyle(el).animationName), 'none');
+  await phone.emulateMedia({reducedMotion:'no-preference'});
+  assert.equal(await mobile.locator('.canvas').evaluate(el => getComputedStyle(el).animationName), 'appear');
   // Switch the profile goal through setup and retry a plan write using
   // the same generated text. Previously completed tasks must stay checked.
   await action('editsetup').click();
@@ -262,6 +301,11 @@ async function exercise(context, fixture) {
   assert.equal(fixture.weights[0].weight,71.5);
   assert.equal(fixture.weights[0].date,'2026-12-21');
   await lookup('nav a[href="coach.html"]').click();
+  await lookup('[data-act=mode][data-v=Nutrition]').click();
+  await visible('#chat.new-topic');
+  assert.equal(await lookup('#chat').evaluate(el => getComputedStyle(el).animationName), 'slide-in');
+  await lookup('[data-act=mode][data-v=General]').click();
+  await visible('[data-act=mode][data-v=General][aria-pressed=true]');
   await lookup('#cm').fill('How should I warm up?');
   await lookup('#coachform button').click();
   await lookup('.bub').filter({hasText:'<img src=x>'}).waitFor();
@@ -269,16 +313,17 @@ async function exercise(context, fixture) {
   await lookup('.identity').click();
   const savesBeforeLogout=fixture.saves;
   await action('leave').click();
-  await visible('#loginEmail');
-  await mobile.locator('#loginEmail').waitFor();
+  await visible('[data-act=google]');
+  await mobile.locator('[data-act=google]').waitFor();
+  assert.equal(await mobile.locator('input').count(), 0);
+  assert.equal(await mobile.locator('#pg').evaluate(el => el.scrollWidth <= el.clientWidth), true);
   assert.equal(await phone.evaluate(() => localStorage.length), 0);
 
   // A tab that is already on sign-in must also open the account on a fresh login.
-  await lookup('#loginEmail').fill('member@example.test');
-  await lookup('#loginPass').fill('Testing123!');
-  await action('enter').click();
+  await action('google').click();
   await visible('.today');
   await mobile.locator('.today').waitFor();
+  assert.equal(fixture.authorizations, 2, 'Each Google sign-in needs only one redirect, including across tabs');
   assert.equal(fixture.saves, savesBeforeLogout, 'Signing in again must not overwrite a profile');
 }
 
@@ -294,7 +339,7 @@ async function exercise(context, fixture) {
     try {
       await exercise(context, fixture);
       assert.deepEqual(fixture.errors, []);
-      console.log('Offline signup, profile retry, workouts, theme, mobile and session checks passed.');
+      console.log('Offline Google sign-in, profile retry, workouts, theme, mobile and session checks passed.');
     } catch (error) {
       console.error(fixture.errors);
       for (const tab of context.pages()) {

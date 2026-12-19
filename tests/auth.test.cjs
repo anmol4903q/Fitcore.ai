@@ -24,7 +24,7 @@ function browserStorage() {
   };
 }
 
-function shell(shared = browserStorage()) {
+function shell(shared = browserStorage(), suffix = '') {
   const requests = [];
   const client = { session: null };
   const listeners = {};
@@ -39,7 +39,10 @@ function shell(shared = browserStorage()) {
       if (persistSession) client.session = JSON.parse(storage.getItem(storageKey));
       return { data: { session: client.session } };
     },
-    async getUser() { return { data: { user: client.session?.user } }; },
+    async getUser(token) {
+      const uid = client.session?.user.id;
+      return { data: { user: uid && token === 'synthetic-' + uid ? googleUser(uid) : null } };
+    },
     async stopAutoRefresh() {},
     async signOut() {
       if (client.options.persistSession) client.options.storage.removeItem(client.options.storageKey);
@@ -50,30 +53,41 @@ function shell(shared = browserStorage()) {
   };
   const win = {
     FitcoreShell: true,
-    FITCORE_CONFIG: { supabaseUrl: 'https://project.supabase.co', supabaseAnonKey: 'public-test-key', backendUrl: backend },
-    location: new URL('https://fitcore.example.test/app.html'),
+    FITCORE_CONFIG: { supabaseUrl: 'https://project.supabase.co', supabaseAnonKey: 'public-test-key', backendUrl: backend, googleEnabled: true },
+    location: new URL('https://fitcore.example.test/app.html' + suffix),
+    history: { replaceState(_state, _title, url) { win.location.href = new URL(url, win.location).href; } },
     localStorage: shared, sessionStorage: browserStorage(),
     addEventListener(type, fn) { listeners[type] = fn; },
     FitcoreStorage: { async open() {}, async flush() {}, clear() {}, forPage() { return {}; } },
     supabase: { createClient(_url, _key, options) { client.options = options.auth; return { auth }; } },
     async fetch(request, init) {
       requests.push({ url: request.url, token: init.headers.get('Authorization') });
-      return { ok: true };
+      return requests.deny ? {ok: false, status: 401} : { ok: true };
     },
   };
-  function load(window) { vm.runInNewContext(source, { window, URL, URLSearchParams, Request, Headers }); }
+  function load(window) { vm.runInNewContext(source, { window, URL, URLSearchParams, Request, Headers, atob }); }
   load(win);
-  function select(uid) {
+  function googleUser(uid) {
+    return {
+      id: uid, email: uid + '@example.test', app_metadata: { provider: 'google' },
+      user_metadata: { full_name: 'Member' }
+    };
+  }
+  function issue(uid) {
     win.getSupabase();
     client.session = {
       access_token: 'synthetic-' + uid, refresh_token: 'renew-' + uid,
       expires_at: Math.floor(Date.now() / 1000) + 3600, provider_token: 'provider-secret',
-      user: { id: uid, email: uid + '@example.test', user_metadata: { full_name: 'Member' } }
+      user: googleUser(uid)
     };
     if (client.options.persistSession) {
       client.options.storage.setItem(client.options.storageKey, JSON.stringify(client.session));
     }
     announce('SIGNED_IN', client.session);
+    return client.session;
+  }
+  function select(uid) {
+    issue(uid);
     return win.handleSupabaseSession();
   }
   function page() {
@@ -81,8 +95,80 @@ function shell(shared = browserStorage()) {
     load(frame);
     return frame;
   }
-  return { win, auth, client, requests, select, page, listeners };
+  return { win, auth, client, requests, select, issue, page, listeners };
 }
+
+test('Google uses PKCE and a callback exchanges its code once before opening private data', async () => {
+  const { win, auth, client, issue, requests } = shell(browserStorage(), '?code=synthetic-code');
+  let exchanges = 0;
+  auth.exchangeCodeForSession = async code => {
+    exchanges++;
+    assert.equal(code, 'synthetic-code');
+    assert.equal(win.location.searchParams.has('code'), false);
+    assert.deepEqual(requests, []);
+    return {data: {session: issue('alice')}, error: null};
+  };
+  const [first, second] = await Promise.all([win.handleSupabaseSession(), win.handleSupabaseSession()]);
+  assert.equal(first.uid, 'alice');
+  assert.equal(second.uid, 'alice');
+  assert.equal(client.options.flowType, 'pkce');
+  assert.equal(client.options.detectSessionInUrl, false);
+  assert.equal(exchanges, 1);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, backend + '/user/sync');
+  for (const legacy of ['supabaseLogin', 'supabaseRegister', 'supabaseRequestRecovery', 'supabaseUpdatePassword']) {
+    assert.equal(win[legacy], undefined);
+  }
+});
+
+test('an invalid OAuth code is removed and never opens private data', async () => {
+  const { win, auth, requests } = shell(browserStorage(), '?code=expired');
+  let exchanges = 0;
+  auth.exchangeCodeForSession = async () => {
+    exchanges++;
+    return {data: {session:null}, error: Error('Expired code')};
+  };
+  await assert.rejects(win.handleSupabaseSession());
+  assert.equal(exchanges, 1);
+  assert.equal(win.location.searchParams.has('code'), false);
+  assert.equal(win.getLocalAuth(), null);
+  await assert.rejects(win.fitcoreFetch(privateUrl));
+  assert.deepEqual(requests, []);
+});
+
+test('a password account cannot access Fitcore by claiming Google in editable metadata', async () => {
+  const { win, auth, requests, client, select } = shell();
+  auth.getUser = async () => ({ data: { user: {
+    id: 'alice', app_metadata: { provider: 'email' }, user_metadata: { provider: 'google' }
+  } } });
+  // A rejected session may return to the sign-in screen or surface a sign-in error.
+  const user = await select('alice').catch(() => null);
+  assert.equal(user, null);
+  assert.equal(win.getLocalAuth(), null);
+  assert.equal(win.localStorage.getItem(client.options.storageKey), null);
+  await assert.rejects(win.fitcoreFetch(privateUrl));
+  assert.deepEqual(requests, []);
+});
+
+test('a rejected sign-in method clears any stale token and never loads records', async () => {
+  const {win, select, client} = shell();
+  await select('alice');
+  // Preload a session whose method was rejected during server verification.
+  const rejected = shell(win.localStorage);
+  rejected.win.FitcoreStorage.open = async () => assert.fail('must not open records');
+  rejected.requests.deny = true;
+  assert.equal(await rejected.win.handleSupabaseSession(), null);
+  assert.equal(win.localStorage.getItem(client.options.storageKey), null);
+});
+
+test('OAuth errors and old implicit credentials are discarded without a session', async () => {
+  for (const suffix of ['?error=denied&error_description=untrusted', '#access_token=old&refresh_token=old']) {
+    const {win, requests} = shell(browserStorage(), suffix);
+    await assert.rejects(win.handleSupabaseSession(), /interrupted/);
+    assert.equal(win.location.hash + win.location.search, '');
+    assert.deepEqual(requests, []);
+  }
+});
 
 test('a cached login or an unverified SDK session cannot open private requests', async () => {
   const { win, auth, select, requests } = shell();
@@ -186,7 +272,7 @@ test('a pending sign-out or old page cannot act on the next account', async () =
 test('only the configured API receives a bearer token and third-party avatars are ignored', async () => {
   const { win, auth, select, requests } = shell();
   auth.getUser = async () => ({ data: { user: {
-    id: 'alice', email: 'member@example.test',
+    id: 'alice', email: 'member@example.test', app_metadata: { provider: 'google' },
     user_metadata: { full_name: 'Member', picture: 'https://other.example.test/image' }
   } } });
   await select('alice');
@@ -198,7 +284,7 @@ test('only the configured API receives a bearer token and third-party avatars ar
 test('notes and names are rendered as text and workout styles are predefined', () => {
   const win = {
     location: new URL('https://fitcore.example.test/mental.html'),
-    parent: { FitcoreShell: true, FitcoreAuth: { getIdentity: () => ({uid: 'alice'}), isRecovering: () => false } },
+    parent: { FitcoreShell: true, FitcoreAuth: { getIdentity: () => ({uid: 'alice'}) } },
     addEventListener() {}
   };
   const document = { documentElement: { setAttribute() {} }, addEventListener() {} };

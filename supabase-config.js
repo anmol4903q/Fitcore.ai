@@ -14,13 +14,11 @@
       handleSupabaseSession: async () => { await auth.ready(); return getIdentity(); },
       getUserId: () => {
         const user = getIdentity();
-        if (!user || auth.isRecovering()) throw new Error('Sign in to continue.');
+        if (!user) throw new Error('Sign in to continue.');
         return user.uid;
       },
-      requireAuth: () => Boolean(getIdentity() && !auth.isRecovering()),
-      supabaseLogin: auth.login, supabaseRegister: auth.register, supabaseGoogleLogin: auth.google,
-      supabaseRequestRecovery: auth.requestRecovery, supabaseUpdatePassword: auth.updatePassword,
-      isPasswordRecovery: auth.isRecovering,
+      requireAuth: () => Boolean(getIdentity()),
+      supabaseGoogleLogin: auth.google,
       supabaseSignOut: () => currentPage() ? auth.signOut() : Promise.resolve(),
       fitcoreFetch: (input, init) => currentPage()
         ? auth.fetch(input, init)
@@ -49,10 +47,8 @@
   const trustedFetch = window.fetch.bind(window);
   const ended = new Set();
   let client = null;
-  let subscription = null;
   let identity = null;
   let verifiedUid = null;
-  let recovery = false;
   let opening = null;
   let generation = 0;
 
@@ -78,6 +74,7 @@
       storage.removeItem(sessionKey + '-probe');
       return {
         getItem(key) {
+          if (key === sessionKey + '-code-verifier') return window.sessionStorage.getItem(key);
           if (key !== sessionKey) return null;
           const value = storage.getItem(key);
           if (!value) return null;
@@ -90,6 +87,7 @@
           return null;
         },
         setItem(key, value) {
+          if (key === sessionKey + '-code-verifier') return window.sessionStorage.setItem(key, value);
           if (key !== sessionKey) return;
           const session = JSON.parse(value);
           const { access_token, refresh_token, expires_at, expires_in, token_type, user } = session;
@@ -98,7 +96,8 @@
           }));
         },
         removeItem(key) {
-          storage.removeItem(key);
+          if (key === sessionKey + '-code-verifier') window.sessionStorage.removeItem(key);
+          else if (key === sessionKey) storage.removeItem(key);
         },
       };
     } catch {
@@ -123,7 +122,6 @@
     identity = null;
     verifiedUid = null;
     opening = null;
-    recovery = false;
     window.FitcoreStorage.clear();
     if (notify) ended.forEach(handler => handler(hadAccount));
   }
@@ -131,7 +129,7 @@
   // Storage events arrive only in other documents. Reopen their sign-in screen
   // to verify the new session and load its cloud data before showing private UI.
   function syncTabs() {
-    if (recovery || !storage || callback || callbackReady) return;
+    if (!storage || callback || callbackReady) return;
     const uid = identity?.uid || verifiedUid || opening?.uid || null;
     if (storedOwner() !== uid) clearAccount(true);
   }
@@ -147,44 +145,50 @@
     if (!window.supabase?.createClient) throw new Error('Sign-in could not load. Check your connection and retry.');
     client = window.supabase.createClient(projectUrl, anonKey, {
       auth: {
-        persistSession: Boolean(storage) && !recovery, storageKey: sessionKey, storage,
-        autoRefreshToken: true, detectSessionInUrl: false, flowType: 'implicit'
+        persistSession: Boolean(storage), storageKey: sessionKey, storage,
+        autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce'
       }
     });
-    subscription = client.auth.onAuthStateChange((event, session) => {
+    client.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT' && (identity || opening || verifiedUid)) {
-        if (recovery || !storage || !storedOwner()) clearAccount(true);
+        if (!storage || !storedOwner()) clearAccount(true);
       } else if (verifiedUid && session?.user && session.user.id !== verifiedUid &&
-                 (!storage || recovery || storedOwner() !== verifiedUid)) {
+                 (!storage || storedOwner() !== verifiedUid)) {
         clearAccount(true);
       }
-    }).data.subscription;
+    });
     return client;
   }
 
-  // Read the Supabase implicit-flow fragment once and erase credentials from
-  // the address bar before the shell opens a page or follows another link.
+  // Only the initiating tab has the PKCE verifier. Never accept bearer
+  // credentials in a URL, including older email recovery links.
   function takeCallback() {
     const url = new URL(window.location.href);
     const fragment = new URLSearchParams(url.hash.slice(1));
-    if (!fragment.has('access_token') && !fragment.has('refresh_token') && !fragment.has('error') && !url.searchParams.has('error')) return null;
-    const error = fragment.get('error_description') || fragment.get('error') || url.searchParams.get('error_description') || url.searchParams.get('error');
-    const result = { error, access_token: fragment.get('access_token'), refresh_token: fragment.get('refresh_token'), recovery: fragment.get('type') === 'recovery' };
+    const params = url.searchParams;
+    const rejected = ['error', 'error_code', 'error_description', 'access_token', 'refresh_token', 'recovery']
+      .some(key => params.has(key) || fragment.has(key));
+    if (!params.has('code') && !rejected) return null;
+    const code = rejected || params.getAll('code').length !== 1 ? null : params.get('code');
     url.hash = '';
-    ['error', 'error_code', 'error_description'].forEach(key => url.searchParams.delete(key));
+    url.search = '';
     window.history.replaceState(null, '', url);
-    return result;
+    return {code};
   }
   let callback = takeCallback();
   let callbackReady = null;
   async function consumeCallback() {
-    const value = callback;
+    const {code} = callback;
     callback = null;
-    if (value.error) throw new Error(value.error);
-    if (!value.access_token || !value.refresh_token) throw new Error('The sign-in link is incomplete. Request a new link.');
-    recovery = value.recovery;
-    const { error } = await getClient().auth.setSession({ access_token: value.access_token, refresh_token: value.refresh_token });
-    if (error) throw error;
+    try {
+      if (!code || code.length > 2048) throw new Error();
+      const {data, error} = await getClient().auth.exchangeCodeForSession(code);
+      if (error || !data?.session?.access_token) throw new Error();
+    } catch {
+      throw new Error('Google sign-in was interrupted. Try again.', {cause: 'oauth'});
+    } finally {
+      storage?.removeItem(sessionKey + '-code-verifier');
+    }
   }
 
   function checkedBackendRequest(input, init) {
@@ -208,7 +212,7 @@
     const request = checkedBackendRequest(input, init);
     const uid = verifiedUid;
     const epoch = generation;
-    if (!uid || recovery) throw new Error('Sign in to continue.');
+    if (!uid) throw new Error('Sign in to continue.');
     const { data, error } = await getClient().auth.getSession();
     if (error) throw error;
     const session = data.session;
@@ -242,7 +246,11 @@
       throw new Error('Unable to verify this account.');
     }
     const meta = user.user_metadata || {};
-    const provider = user.app_metadata?.provider || 'email';
+    const provider = user.app_metadata?.provider;
+    if (provider !== 'google') {
+      await signOut();
+      return null;
+    }
     const name = [meta.full_name, meta.name, meta.display_name, user.email?.split('@')[0]]
       .find(value => typeof value === 'string' && value.trim());
     const snapshot = Object.freeze({
@@ -251,14 +259,16 @@
       picture: avatarUrl(meta.avatar_url || meta.picture),
     });
     verifiedUid = user.id;
-    if (!recovery) {
-      const response = await send(checkedBackendRequest(backendUrl + '/user/sync', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
-      }), session.access_token);
-      if (!response.ok) throw new Error('Fitcore could not open your account. Check the connection and retry.');
-      if (epoch !== generation) throw new Error('Your sign-in session has changed.');
-      await window.FitcoreStorage.open(user.id, session.access_token);
+    const response = await send(checkedBackendRequest(backendUrl + '/user/sync', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+    }), session.access_token);
+    if (response.status === 401) {
+      if (epoch === generation) await signOut();
+      return null;
     }
+    if (!response.ok) throw new Error('Fitcore could not open your account. Check the connection and retry.');
+    if (epoch !== generation) throw new Error('Your sign-in session has changed.');
+    await window.FitcoreStorage.open(user.id, session.access_token);
     if (epoch !== generation) throw new Error('Your sign-in session has changed.');
     identity = snapshot;
     return identity;
@@ -295,62 +305,19 @@
     return promise;
   }
 
-  function returnUrl(flag) {
-    const url = new URL('app.html', window.location.href);
-    url.searchParams.set('page', 'auth.html');
-    if (flag) url.searchParams.set(flag, '1');
-    return url.href;
-  }
-
-  async function login(email, password) {
-    const { data, error } = await getClient().auth.signInWithPassword({ email, password });
-    if (error) throw error;
-    if (!data.session || !(await ready())) throw new Error('Sign-in did not return a verified session.');
-    return data;
-  }
-
-  async function register(email, password, name) {
-    const { data, error } = await getClient().auth.signUp({
-      email, password, options: { emailRedirectTo: returnUrl('setup'), data: { full_name: name } }
-    });
-    if (error) throw error;
-    if (data.session && !(await ready())) throw new Error('Could not verify the registered account.');
-    return data;
-  }
-
   async function google() {
+    if (settings.googleEnabled === false || !storage) throw new Error('Google sign-in requires site storage.');
+    const redirectTo = new URL('app.html', window.location.href).href;
     const { data, error } = await getClient().auth.signInWithOAuth({
-      provider: 'google', options: { redirectTo: returnUrl(), skipBrowserRedirect: true }
+      provider: 'google', options: { redirectTo, skipBrowserRedirect: true }
     });
     if (error) throw error;
-    if (!data.url || new URL(data.url).origin !== new URL(projectUrl).origin) throw new Error('The sign-in provider returned an invalid redirect.');
-    window.location.assign(data.url);
-  }
-
-  async function requestRecovery(email) {
-    const { error } = await getClient().auth.resetPasswordForEmail(email, { redirectTo: returnUrl('recovery') });
-    if (error) throw error;
-  }
-
-  async function updatePassword(password) {
-    if (!recovery || !(await ready())) throw new Error('Request a new password reset link.');
-    const { error } = await getClient().auth.updateUser({ password });
-    if (error) throw error;
-    // A reset link is private to its tab until the password change succeeds.
-    const { data: { session } } = await client.auth.getSession();
-    subscription.unsubscribe();
-    client.auth.dispose?.();
-    client = null;
-    clearAccount(false);
-    try {
-      if (!session) throw new Error('Recovery session expired.');
-      const { error } = await getClient().auth.setSession({
-        access_token: session.access_token, refresh_token: session.refresh_token
-      });
-      if (error || !(await ready())) throw new Error('Sign in again.');
-    } catch (error) {
-      throw new Error('Your password was changed. Sign in again to open your Fitcore account.', { cause: error });
+    const target = new URL(data.url);
+    if (target.origin !== new URL(projectUrl).origin || target.pathname !== '/auth/v1/authorize' ||
+        target.searchParams.get('provider') !== 'google' || !storage.getItem(sessionKey + '-code-verifier')) {
+      throw new Error('Unable to start Google sign-in.');
     }
+    window.location.assign(target.href);
   }
 
   async function signOut() {
@@ -362,7 +329,7 @@
     }
     if (epoch !== generation) return;
     const uid = verifiedUid || opening?.uid;
-    if (uid && storage && !recovery && storedOwner() !== uid) {
+    if (uid && storage && storedOwner() !== uid) {
       clearAccount(true);
       return;
     }
@@ -370,15 +337,15 @@
       await client?.auth.signOut({ scope: 'local' });
     } finally {
       if (epoch === generation) {
-        if (!recovery && uid && storedOwner() === uid) storage.removeItem(sessionKey);
+        if (uid && storedOwner() === uid) storage.removeItem(sessionKey);
         clearAccount(true);
       }
     }
   }
 
   expose(Object.freeze({
-    backendUrl, client: getClient, ready, login, register, google, requestRecovery, updatePassword, signOut,
-    getIdentity: () => identity, isRecovering: () => recovery, fetch: authenticatedFetch,
+    backendUrl, client: getClient, ready, google, signOut,
+    getIdentity: () => identity, fetch: authenticatedFetch,
     onSessionEnd(handler) { ended.add(handler); return () => ended.delete(handler); },
   }));
 })();

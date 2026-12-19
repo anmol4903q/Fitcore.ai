@@ -1,6 +1,6 @@
 # 🧠 FITCORE.AI
 
-Fitcore brings workouts, nutrition, progress and AI coaching into a single dashboard. Sign in with Google or email, set a training goal, then build a plan or add exercises yourself.
+Fitcore brings workouts, nutrition, progress and AI coaching into a single dashboard. Sign in with Google, set a training goal, then build a plan or add exercises yourself.
 
 ## Features
 
@@ -25,7 +25,7 @@ Fitcore brings workouts, nutrition, progress and AI coaching into a single dashb
 ```
 fitcore-ai/
 ├── app.html                  Signed-in browser session and navigation
-├── auth.html                 Email and Google sign-in and password recovery
+├── auth.html                 Google sign-in and account creation
 ├── profile-setup.html        Onboarding and profile editing
 ├── fitcore-app.js            Signed-in screens and interactions
 ├── fitcore-ui.js             Shared branding, icons, goals and theme
@@ -55,7 +55,7 @@ pip install -r requirements.txt
 
 ### 3. Connect Supabase
 
-Follow [the Supabase setup guide](SUPABASE_SETUP.md) to apply the schema and configure authentication. The web app and Flask use the same project URL and publishable key in [public-config.json](public-config.json). Set `GROQ_API_KEY` on the server if you use AI features. Sign-in, navigation, and account storage work independently of Groq.
+Follow [the Supabase setup guide](SUPABASE_SETUP.md) to apply the schema and configure authentication. The preview uses a separate Supabase project. The Render entry point serves its own public configuration and checks the Google provider each time the app opens. Set `GROQ_API_KEY` on the server if you use AI features. Sign-in, navigation, and account storage work independently of Groq.
 
 ### 4. Run locally
 
@@ -65,7 +65,7 @@ python app.py
 
 In a second terminal, run `python -m http.server 5500 --bind 127.0.0.1` in the repository directory. Set `backendUrl` in your local copy of `public-config.json` to `http://127.0.0.1:5000` and open `http://127.0.0.1:5500/app.html`. Serve only this repository’s public files when hosting the frontend.
 
-Fitcore shares the Supabase sign-in session across tabs in the same browser profile. Refreshing the page verifies the session again and loads the member’s saved records from the cloud. Signing out clears the session across these tabs. Browsers that block site storage keep the login in memory for the current page. Older, unlabelled browser records are excluded because the app cannot establish who owns them.
+Fitcore shares the Supabase sign-in session across tabs in the same browser profile. Refreshing the page verifies the session again and loads the member’s saved records from the cloud. Signing out clears the session across these tabs. Google sign-in requires site storage to complete the redirect. Older, unlabelled browser records are excluded because the app cannot establish who owns them.
 
 ## Moving to cloud storage
 

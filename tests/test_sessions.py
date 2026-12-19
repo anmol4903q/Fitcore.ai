@@ -1,3 +1,5 @@
+import base64
+import json
 import unittest
 from datetime import datetime
 from types import SimpleNamespace
@@ -9,12 +11,18 @@ import app as service
 
 
 class SessionTests(unittest.TestCase):
+    def bearer(self, method="oauth", provider="google", owner=None):
+        claims = {"sub": owner or self.identity["id"], "amr": [{"method": method}],
+                  "app_metadata": {"provider": provider}}
+        encoded = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+        return "Bearer synthetic." + encoded + ".test"
+
     def setUp(self):
         self.user_id = "00000000-0000-4000-8000-000000000001"
         self.identity = {
             "id": self.user_id,
             "email": "member@example.test",
-            "app_metadata": {"provider": "email"},
+            "app_metadata": {"provider": "google"},
             "user_metadata": {"full_name": "Member"},
         }
         self.auth_status = 200
@@ -51,6 +59,17 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.auth_calls, [])
         self.assertEqual(self.databases, [])
 
+    def test_only_verified_google_oauth_sessions_reach_private_data(self):
+        self.identity["user_metadata"]["provider"] = "google"
+        for token in (self.bearer("password"), self.bearer("otp"), self.bearer("recovery"),
+                      self.bearer(provider="email"), self.bearer(owner="other"), "Bearer malformed"):
+            response = self.client.get("/profile/load", headers={"Authorization": token})
+            self.assertEqual(response.status_code, 401)
+        self.identity["app_metadata"]["provider"] = "email"
+        response = self.client.post("/chat", headers={"Authorization": self.bearer()}, json={"message": "hi"})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(self.databases, [])
+
     def test_public_health_does_not_open_a_database(self):
         self.assertEqual(self.client.get("/health").status_code, 200)
         self.assertEqual(self.auth_calls[0].url.path, "/auth/v1/health")
@@ -59,7 +78,7 @@ class SessionTests(unittest.TestCase):
     def test_sessions_are_verified_and_use_separate_database_credentials(self):
         for suffix in (1, 2):
             self.identity["id"] = f"00000000-0000-4000-8000-{suffix:012d}"
-            token = f"Bearer synthetic-session-{suffix}"
+            token = self.bearer()
             response = self.client.post("/user/sync", headers={"Authorization": token})
             self.assertEqual(response.status_code, 200)
             verification = self.auth_calls[-1]
@@ -71,7 +90,8 @@ class SessionTests(unittest.TestCase):
             db.table.assert_called_once_with("users")
             write = db.table.return_value.upsert.call_args
             self.assertEqual(write.args[0]["id"], self.identity["id"])
-            self.assertEqual(write.args[0]["email"], self.identity["email"])
+            self.assertNotIn("email", write.args[0])
+            self.assertEqual(write.args[0]["provider"], "google")
             self.assertEqual(write.kwargs, {"on_conflict": "id"})
             db.aclose.assert_called_once_with()
         self.assertEqual(len(self.databases), 2)
@@ -81,7 +101,7 @@ class SessionTests(unittest.TestCase):
         database = Mock()
         write = database.table.return_value.upsert
         write.return_value.execute.side_effect = [httpx.ConnectError("database unavailable"), None]
-        headers = {"Authorization": "Bearer synthetic"}
+        headers = {"Authorization": self.bearer()}
         profile = {"nickname": "Member"}
         with patch.object(service, "SyncPostgrestClient", return_value=database):
             for status in (503, 200):
@@ -91,7 +111,7 @@ class SessionTests(unittest.TestCase):
         write.assert_called_with({"user_id": self.user_id, "profile_data": profile}, on_conflict="user_id")
 
     def test_missing_profile_cannot_overwrite_saved_data(self):
-        response = self.client.post("/profile/save", json={}, headers={"Authorization": "Bearer synthetic"})
+        response = self.client.post("/profile/save", json={}, headers={"Authorization": self.bearer()})
         self.assertEqual(response.status_code, 400)
         self.databases[-1][2].table.assert_not_called()
 
@@ -100,7 +120,7 @@ class SessionTests(unittest.TestCase):
         tasks = [{"task_text": "Rows"}]
         rows = [{"id": 1, "task_text": "Planks", "completed": True}, {"id": 2, **tasks[0]}]
         db.rpc.return_value.execute.return_value = SimpleNamespace(data=rows)
-        headers = {"Authorization": "Bearer synthetic"}
+        headers = {"Authorization": self.bearer()}
         with patch.object(service, "SyncPostgrestClient", return_value=db), \
              patch.object(service, "datetime", wraps=datetime) as clock:
             clock.utcnow.return_value = datetime(2026, 12, 17, 23, 5)
@@ -120,7 +140,7 @@ class SessionTests(unittest.TestCase):
                               ({"date": None}, 400), ({"mode": "remove"}, 400),
                               ({"utc_offset_minutes": 841}, 400), ({"date": "2001-01-01"}, 409)):
             with self.subTest(extra=extra):
-                result = self.client.post("/tasks/checklist", headers={"Authorization": "Bearer synthetic"},
+                result = self.client.post("/tasks/checklist", headers={"Authorization": self.bearer()},
                                           json={"tasks": [{"task_text": "Rows"}], **extra})
                 self.assertEqual(result.status_code, status)
                 self.databases[-1][2].rpc.assert_not_called()
@@ -130,7 +150,7 @@ class SessionTests(unittest.TestCase):
         db = Mock()
         db.rpc.return_value.execute.side_effect = httpx.ConnectError("database unavailable")
         with patch.object(service, "SyncPostgrestClient", return_value=db):
-            result = self.client.post("/tasks", headers={"Authorization": "Bearer synthetic"},
+            result = self.client.post("/tasks", headers={"Authorization": self.bearer()},
                                       json={"tasks": [{"task_text": "Rows"}]})
             self.assertEqual(result.status_code, 503)
             self.assertEqual(db.rpc.call_args.args[1]["p_mode"], "custom")
@@ -144,7 +164,7 @@ class SessionTests(unittest.TestCase):
         update = table.update.return_value
         update.eq.return_value = update
         update.execute.return_value = SimpleNamespace(data=[{"id": 12, "completed": True}])
-        headers = {"Authorization": "Bearer synthetic"}
+        headers = {"Authorization": self.bearer()}
         with patch.object(service, "SyncPostgrestClient", return_value=db), \
              patch.object(service, "datetime", wraps=datetime) as clock:
             clock.utcnow.return_value = datetime(2026, 12, 17, 23, 5)
@@ -168,7 +188,7 @@ class SessionTests(unittest.TestCase):
             data=[{"profile_data": {"nickname": "Member"}}]
         )
         with patch.object(service, "SyncPostgrestClient", return_value=scoped_db):
-            response = self.client.get("/profile/load", headers={"Authorization": "Bearer synthetic"})
+            response = self.client.get("/profile/load", headers={"Authorization": self.bearer()})
         self.assertEqual(response.get_json(), {"profile": {"nickname": "Member"}})
         query.assert_called_once_with("user_id", self.user_id)
 
@@ -176,7 +196,7 @@ class SessionTests(unittest.TestCase):
         database = Mock()
         read = database.table.return_value.select.return_value.eq.return_value.limit.return_value.execute
         read.side_effect = [httpx.ConnectError("private details"), SimpleNamespace(data=[])]
-        headers = {"Authorization": "Bearer synthetic"}
+        headers = {"Authorization": self.bearer()}
         with patch.object(service, "SyncPostgrestClient", return_value=database):
             failed = self.client.get("/profile/load", headers=headers)
             self.assertEqual(failed.status_code, 503)
@@ -202,7 +222,7 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.auth_calls, [])
 
     def test_malformed_filters_and_unscoped_deletes_are_rejected(self):
-        headers = {"Authorization": "Bearer synthetic"}
+        headers = {"Authorization": self.bearer()}
         for path, method, body in [
             ("/tasks?date=2026-02-30", "GET", None),
             ("/food?date=today", "GET", None),
@@ -224,7 +244,7 @@ class SessionTests(unittest.TestCase):
 
     def test_text_and_owner_are_database_parameters(self):
         text = "O'Brien / rest & recovery (1, 2) <em>great</em>"
-        response = self.client.post("/journal", headers={"Authorization": "Bearer synthetic"},
+        response = self.client.post("/journal", headers={"Authorization": self.bearer()},
                                     json={"user_id": "other", "text": text})
         self.assertEqual(response.status_code, 200)
         db = self.databases[-1][2]
@@ -236,7 +256,7 @@ class SessionTests(unittest.TestCase):
     def test_database_failures_are_private_and_oversized_bodies_are_rejected(self):
         db = Mock()
         db.table.side_effect = httpx.ConnectError("private diagnostic")
-        headers = {"Authorization": "Bearer synthetic"}
+        headers = {"Authorization": self.bearer()}
         with patch.object(service, "SyncPostgrestClient", return_value=db), self.assertLogs("fitcore") as logs:
             response = self.client.get("/food", headers=headers)
         self.assertEqual(response.status_code, 503)
@@ -245,7 +265,7 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(oversized.status_code, 413)
 
     def test_chat_instructions_come_from_the_server_and_calls_are_bounded(self):
-        headers = {"Authorization": "Bearer synthetic"}
+        headers = {"Authorization": self.bearer()}
         model = Mock()
         model.chat.completions.create.return_value.choices = [SimpleNamespace(message=SimpleNamespace(content="OK"))]
         with patch.object(service, "groq_client", model), patch.object(service, "get_profile", return_value={}), \
@@ -274,7 +294,7 @@ class SessionTests(unittest.TestCase):
         for auth_status, expected in ((401, 401), (503, 503)):
             with self.subTest(auth_status=auth_status):
                 self.auth_status = auth_status
-                response = self.client.get("/profile/load", headers={"Authorization": "Bearer synthetic"})
+                response = self.client.get("/profile/load", headers={"Authorization": self.bearer()})
                 self.assertEqual(response.status_code, expected)
         self.assertEqual(self.databases, [])
 

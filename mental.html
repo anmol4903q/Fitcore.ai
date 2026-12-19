@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-E0sdezWTt3SZKYs18X1J3WTrRf2olBfDBFItteBstdS7RnCjoZq3hvmcszvQ8+d7'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-RVlE6v9oYoUYqKk1ILQqft+Lvqbe1msVME2fQtQ5yPeQYvg+q99ZCgcS9cHiYQNQ'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
 <meta name="referrer" content="no-referrer">
 <style>html:not([data-fitcore-access]) { visibility: hidden; }</style>
 <script src="page-entry.js"></script>
@@ -529,7 +529,7 @@ function renderProfileBtn(){
   const ini= escHtml((a.name||a.email||'U').split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2));
   const av=a.picture?`<img src="${escHtml(a.picture)}" alt="${ini}">`:`<span class="av-initials">${ini}</span>`;
   const pdAv=a.picture?`<img src="${escHtml(a.picture)}" alt="${ini}">`:`<span class="pd-av-initials">${ini}</span>`;
-  const mode=(a.provider==='google'||a.mode==='google')?'☁ Google · Synced':'☁ Email · Synced';
+  const mode='☁ Google · Synced';
   wrap.innerHTML=`
     <button class="profile-btn logged" data-action="togglePD" title="${escHtml(a.name||a.email)}">${av}</button>
     <div class="profile-dropdown" id="profileDropdown">

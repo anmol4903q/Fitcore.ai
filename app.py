@@ -1,5 +1,6 @@
 
 import os
+import base64
 import json
 import logging
 import math
@@ -98,6 +99,20 @@ def unauthorized():
     }
 
 
+def google_session(user, token):
+    """Check sign-in method only after Supabase has validated this exact token."""
+    if (user.get("app_metadata") or {}).get("provider") != "google":
+        return False
+    try:
+        _, payload, _ = token.split(".")
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        return (claims.get("sub") == user["id"]
+                and claims.get("app_metadata", {}).get("provider") == "google"
+                and any(entry.get("method") == "oauth" for entry in claims.get("amr", [])))
+    except (AttributeError, ValueError, TypeError, KeyError):
+        return False
+
+
 @app.before_request
 def require_session():
     if request.headers.get("Origin") and request.headers["Origin"] not in ALLOWED_ORIGINS:
@@ -121,6 +136,8 @@ def require_session():
         response.raise_for_status()
         user = response.json()
         g.user_id = str(UUID(user["id"]))
+        if not google_session(user, token):
+            return unauthorized()
     except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
         return jsonify({"error": "Sign-in service unavailable"}), 503
     if request.endpoint in {"chat", "tasks_ai_feedback"} and not allow_ai_request(g.user_id):
@@ -423,10 +440,9 @@ def user_sync():
     picture = metadata.get("avatar_url") or metadata.get("picture")
     identity = {
         "id": g.user_id,
-        "email": user.get("email") or None,
         "name": name[:120] if isinstance(name, str) else "",
         "picture": picture if bounded_text(picture, 2048) else None,
-        "provider": (user.get("app_metadata") or {}).get("provider", "email"),
+        "provider": "google",
         "updated_at": now_iso(),
     }
     try:

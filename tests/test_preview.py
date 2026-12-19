@@ -50,7 +50,11 @@ class PreviewTests(unittest.TestCase):
             ALLOWED_ORIGINS=set()
         ):
             client = Client(preview.build())
-            cfg = client.get("/public-config.json").json
+            with patch.object(app.auth_http, 'get') as get:
+                get.return_value.json.return_value = {"external": {"google": True}}
+                self.assertTrue(client.get("/public-config.json").json["googleEnabled"])
+                get.return_value.json.return_value = {"external": {"google": False}}
+                cfg = client.get("/public-config.json").json
             self.assertEqual(cfg["backendUrl"], self.env["RENDER_EXTERNAL_URL"] + "/api")
             self.assertEqual(cfg["supabaseUrl"], preview.PREVIEW_PROJECT)
             self.assertNotIn(self.env["GROQ_API_KEY"], str(cfg))
