@@ -168,6 +168,22 @@ def close_database(_error):
 # ══════════════════════════════════════════════════════════════
 # GROQ AI CLIENT
 # ══════════════════════════════════════════════════════════════
+# The isolated preview uses a model available on Groq's free plan.
+PREVIEW_MODEL = "openai/gpt-oss-20b"
+
+
+def completion_options(limit):
+    # groq 0.9 accepts newer API parameters via extra_body.
+    return {
+        "model": PREVIEW_MODEL,
+        "extra_body": {
+            "max_completion_tokens": limit,
+            "reasoning_effort": "low",
+            "include_reasoning": False,
+        },
+    }
+
+
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 groq_client  = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
 
@@ -495,16 +511,17 @@ def chat():
 
     try:
         response = groq_client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
             messages=[
                 {"role": "system",  "content": system},
                 *history[-20:],
                 {"role": "user",    "content": prompt},
             ],
-            max_tokens=1500,
+            **completion_options(2600),
             temperature=0.72,
         )
         reply = response.choices[0].message.content
+        if not isinstance(reply, str) or not reply.strip():
+            raise ValueError('Empty model response')
     except Exception as e:
         log.error("Groq failed (%s)", type(e).__name__)
         return jsonify({
@@ -780,12 +797,11 @@ def tasks_ai_feedback():
 
     try:
         res = groq_client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user",   "content": prompt},
             ],
-            max_tokens=200,
+            **completion_options(700),
             temperature=0.8,
         )
         return jsonify({"feedback": res.choices[0].message.content})

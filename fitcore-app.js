@@ -4,6 +4,7 @@ if (!window.requireAuth?.() || !document.documentElement.hasAttribute('data-fitc
 const {html:esc,icon:ic,mark,goals} = FitcoreUI
 const $=(s,e=document)=>e.querySelector(s), $$=(s,e=document)=>[...e.querySelectorAll(s)]
 const page = document.body.dataset.page
+const aiUnavailable = window.parent.FITCORE_CONFIG?.aiEnabled === false
 const root = document.documentElement
 const account = getLocalAuth()
 const PAGES = [["index.html","dash","Dashboard"],["coach.html","coach","AI Coach"],["workout.html","work","Workouts"],["diet.html","nut","Nutrition"],["progress.html","prog","Progress"],["profile.html","prof","Profile"]]
@@ -227,7 +228,7 @@ function checklist() {
   const label = {push:'Push day',pull:'Pull day',legs:'Leg day',core:'Core',rest:'Recovery'}[dayTypeOf(S.tasks[0]?.day_type)] || cap(weekday)
   return `<section class="card today">${title('work','Today’s workout')}
     <div class="row spread"><h2>${finished()?'Workout complete':rest&&!tasks?'Rest day':label}</h2><span class="tag">${count()} / ${S.tasks.length} done</span></div>
-    ${bar(count(),S.tasks.length)}<div class="ex">${tasks || `<p class="m status">${rest?'No exercises scheduled today.':'Add an exercise or generate your weekly plan.'}</p>`}</div>
+    ${bar(count(),S.tasks.length)}<div class="ex">${tasks || `<p class="m status">${rest?'No exercises scheduled today.':aiUnavailable?'Add an exercise to get started.':'Add an exercise or generate your weekly plan.'}</p>`}</div>
     ${page==='dash'?`<a class="btn" href="workout.html">${finished()?'View workout':count()?'Continue workout':'Open workouts'} ${ic('arrow')}</a>`:
     `<form class="fm" id="exerciseform"><input aria-label="Exercise" maxlength="200" placeholder="Add an exercise" required><button class="btn">${ic('plus')} Add</button></form>`}
   </section>`
@@ -238,7 +239,7 @@ function week() {
   return days.map(d=>`<details class="routine" ${d===weekday||activeFilter?'open':''}>
     <summary><span>${d===weekday?'<small>Today</small>':''}${cap(d)}${S.plan[d].length?'':' · Rest'}</span>${heart(d)}</summary>
     ${S.plan[d].map(task=>`<div class="li">${esc(task.task_text)}</div>`).join('')||'<p class="m">No exercises scheduled.</p>'}
-    </details>`).join('') || `<p class="m">${activeFilter?'Tap the heart on a day to save it here.':'Generate a plan to see your week here.'}</p>`
+    </details>`).join('') || `<p class="m">${activeFilter?'Tap the heart on a day to save it here.':aiUnavailable?'AI is offline. You can add exercises to today’s checklist.':'Generate a plan to see your week here.'}</p>`
 }
 
 function targetsForm() {
@@ -263,11 +264,11 @@ const views={
   },
   coach(){
     const list=S.messages[S.mode]
-    return header('AI Coach','Choose a topic for your conversation.',list.length?'<button class="textlink" data-act="clear">Clear chat</button>':'')+
+    return header('AI Coach',aiUnavailable?'AI is offline in this preview. You can still review saved messages.':'Choose a topic for your conversation.',list.length?'<button class="textlink" data-act="clear">Clear chat</button>':'')+
     `<div class="coachbox">${seg(modes,modes[S.mode],'mode')}
     ${S.mode===3?'<a class="textlink" href="mental.html">Open mood log and journal</a>':''}<div class="chat" id="chat" role="log"><div class="bub">${ic('sparkle')} Hi ${esc(S.name)}! ${['Ask me about today’s activity or your plan.','Let’s look at your training.','Ask about your meals, water or macros.','Ready for a short break?'][S.mode]}</div>${list.map(m=>`<div class="bub ${m.user?'u':''}">${showText(m.text)}</div>`).join('')}${pending===S.mode?'<div class="bub skel">Typing…</div>':''}</div>
-    <div class="sug">${suggestions[S.mode].map(s=>`<button data-act="sug">${esc(s)}</button>`).join('')}</div>
-    <form class="fm" id="coachform"><input aria-label="Message your coach" id="cm" maxlength="4000" placeholder="Message your coach" autocomplete="off" required><button class="btn" ${pending!==false?'disabled':''}>Send ${ic('arrow')}</button></form></div>`
+    ${aiUnavailable?'':`<div class="sug">${suggestions[S.mode].map(s=>`<button data-act="sug">${esc(s)}</button>`).join('')}</div>
+    <form class="fm" id="coachform"><input aria-label="Message your coach" id="cm" maxlength="4000" placeholder="Message your coach" autocomplete="off" required><button class="btn" ${pending!==false?'disabled':''}>Send ${ic('arrow')}</button></form>`}</div>`
   },
 
   work(){
@@ -276,7 +277,7 @@ const views={
       <div class="plan-controls">
       <button class="btn s goal" data-act="editgoal" title="Edit your goal in profile setup">${ic('work')} ${esc(S.goal)}</button>
       </div>
-      <button class="pbtn" data-act="gen"><span class="lbl">${pendingPlan?'Retry save':'Generate plan'}</span><i class="fill"></i></button>
+      <button class="pbtn" data-act="gen" ${aiUnavailable?'disabled title="AI is offline in this preview"':''}><span class="lbl">${aiUnavailable?'AI offline':pendingPlan?'Retry save':'Generate plan'}</span><i class="fill"></i></button>
     </div><div class="grid training">${checklist()}
     <section class="card"><div class="row spread">${title('cal','Training plan')}
     <button class="textlink" data-act="filter">${activeFilter?'All days':'Favourites'}</button></div>

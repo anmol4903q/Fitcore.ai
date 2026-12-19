@@ -17,6 +17,7 @@
     days: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7' }
   };
   const selected = {};
+  const aiUnavailable = window.parent.FITCORE_CONFIG?.aiEnabled === false;
   let original = {};
   let editing = false;
   let pendingPlan;
@@ -116,6 +117,11 @@
     renderOptions('level', original.fitness_level);
     renderOptions('place', original.training_type);
     renderOptions('days', original.days_per_week || 4);
+    if (aiUnavailable && !editing) {
+      byId('training').querySelector('p').textContent = 'AI is offline in this preview. Add exercises manually after saving.';
+      button('applysetup').textContent = 'Save profile';
+      button('saveonly').remove();
+    }
     if (editing) {
       byId('cancel').hidden = false;
       byId('training').querySelector('p').textContent = 'Your current plan stays in place. You can generate a new one in Workouts.';
@@ -183,7 +189,7 @@
       submit.focus();
       return;
     }
-    if (editing || saveOnly) {
+    if (editing || saveOnly || aiUnavailable) {
       location.replace('index.html');
       return;
     }

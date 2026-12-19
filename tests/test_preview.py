@@ -15,6 +15,25 @@ class PreviewTests(unittest.TestCase):
         "GROQ_API_KEY": "synthetic-server-only",
     }
 
+    def test_coach_serializes_the_preview_model_and_budget(self):
+        import httpx
+        import json
+
+        def respond(request):
+            data = json.loads(request.content)
+            self.assertEqual(data["model"], "openai/gpt-oss-20b")
+            self.assertEqual(data["max_completion_tokens"], 2600)
+            self.assertNotIn("max_tokens", data)
+            self.assertFalse(data["include_reasoning"])
+            return httpx.Response(200, json={"choices": [{"message": {"content": "Test response"}}]})
+
+        with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+            model = app.Groq(api_key="test-only", http_client=client, max_retries=0)
+            result = model.chat.completions.create(
+                messages=[{"role": "user", "content": "Test request"}], **app.completion_options(2600)
+            )
+            self.assertEqual(result.choices[0].message.content, "Test response")
+
     def test_missing_or_production_settings_are_rejected(self):
         for change in [
             {"SUPABASE_ANON_KEY": ""}, {"SUPABASE_ANON_KEY": "sb_secret_test"},
