@@ -231,6 +231,7 @@ p.fine{margin-top:12px}
 .google svg{flex:none}
 .field{margin-top:16px}
 .entry .mainlink{min-height:48px;width:100%;margin:24px 0 0}
+.setup-entry .switchline{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--m);margin-top:12px;flex-wrap:wrap}
 .field .row:has(.textlink){margin-block:-11px}
 .privacy{text-align:center}
 .setup-screen{max-width:1440px;margin:auto}
@@ -372,6 +373,8 @@ dialog .ib{margin-right:-7px}
  .entry p{margin-bottom:19px}
  .entry .field{margin-top:13px}
  .entry .mainlink{margin-top:20px}
+ .setup-entry .switchline{margin-top:9px}
+ .setup-entry .switchline,.setup-entry .textlink{font-size:var(--small)}
  .setup-entry>.bar{margin:10px 0 22px}
  .pickgroup{margin-top:14px}
  .pick{gap:5px}

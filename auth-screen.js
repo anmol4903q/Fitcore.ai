@@ -42,7 +42,7 @@
     google.removeAttribute('aria-busy');
     status.textContent = enabled
       ? 'Sign in or create an account with Google.'
-      : 'Google sign-in is not available in this preview yet.';
+      : 'Google sign-in is not available in this preview yet. Refresh once setup is complete.';
     error.hidden = !enabled || !message;
     error.textContent = message;
   }
