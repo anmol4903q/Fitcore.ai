@@ -292,6 +292,8 @@ test('notes and names are rendered as text and workout styles are predefined', (
   assert.equal(win.escHtml(`O'Brien & <em>"rest"</em>`), 'O&#39;Brien &amp; &lt;em&gt;&quot;rest&quot;&lt;/em&gt;');
   assert.equal(win.dayTypeOf('other'), 'general');
   assert.equal(win.dayTypeOf('legs'), 'legs');
-  const wellness = readFileSync(path.join(__dirname, '..', 'mental.html'), 'utf8');
-  assert.match(wellness, /escHtml\(e\.note\|\|e\.label\)/);
+  const wellness = readFileSync(path.join(__dirname, '..', 'wellness.js'), 'utf8');
+  assert.match(wellness, /escape\(mood\.note\|\|''\)/);
+  assert.match(wellness, /escape\(j\.text\)/);
+  assert.match(wellness, /escape\(j\.mood\|\|''\)/);
 });

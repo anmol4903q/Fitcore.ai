@@ -2,6 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -54,6 +55,9 @@ function syntheticSDK() {
         getUser(token) { return { data: { user: token === 'test-access' ? user : null } }; },
         signOut() { storage.removeItem(storageKey); }
       },
+      rpc(name, args) {
+        return window.testLog(read()?.user.id, name, args);
+      },
       from(table) {
         if (table !== 'account_page_state' || read()?.user.id !== user.id) throw Error('Unexpected table or user');
         return {
@@ -71,14 +75,45 @@ async function installFixtures(context) {
   const digest = 'sha384-' + createHash('sha384').update(sdk).digest('base64');
   const [, sdkURL, pin] = shell.match(/<script src="(https:[^"]+supabase-js[^"]+)"[^>]*integrity="([^"]+)"/);
   const state = new Map();
-  const fixture = { errors: [], authorizations: 0, weights: [], plan:null, generations: 0, planWrites:0, profile: {}, saves: 0, tasks: [
+  const fixture = { state, taskWrites: [], errors: [], authorizations: 0, weights: [], moods: [], journal: [],
+    plan:null, generations: 0, planWrites:0, profile: {}, saves: 0, tasks: [
     { id: 1, task_text: 'Squats', day_type: 'legs', badge: 'workout', completed: false }
   ] };
   await context.exposeFunction('testState', (uid, action, key, value) => {
     assert.equal(uid, 'test-member');
+    if (action === 'write' && fixture.failedKey === key) return {error: {message: 'Offline'}};
     if (action === 'write') state.set(key, value);
     if (action === 'delete') state.delete(key);
     return { data: Array.from(state, ([key, value]) => ({ key, value })) };
+  });
+  const requests = new Set();
+  await context.exposeFunction('testLog', (uid, name, args) => {
+    assert.equal(uid, 'test-member');
+    assert.equal(name, 'fitcore_change_log');
+    const { p_day: day, p_action: action, p_item: item, p_request: id } = args;
+    assert.match(day, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(id, /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i);
+    assert.ok(['drink', 'undo_drink', 'add_meal', 'remove_meal'].includes(action));
+    const water = action === 'drink' || action === 'undo_drink';
+    const key = water ? 'fitcore_water_v1' : 'fitcore_food_log_v1';
+    if (fixture.failedKey === key) return { data: null, error: {message: 'Offline'} };
+    const log = JSON.parse(state.get(key) || '{}');
+    if (!requests.has(id)) {
+      if (water) {
+        assert.equal(item, null);
+        log[day] = Math.max(0, (log[day] || 0) + (action === 'drink' ? 1 : -1));
+      } else {
+        const meals = log[day] ||= [];
+        if (action === 'add_meal') meals.push(item);
+        else {
+          const index = meals.findIndex(meal => isDeepStrictEqual(meal, item));
+          if (index >= 0) meals.splice(index, 1);
+        }
+      }
+      requests.add(id);
+      state.set(key, JSON.stringify(log));
+    }
+    return { data: log, error: null };
   });
   context.on('page', page => {
     page.on('pageerror', error => fixture.errors.push(error.message));
@@ -138,20 +173,40 @@ async function installFixtures(context) {
           fixture.plan = data.plan;
           return json({status:'saved'});
         case '/history': return json({ history: [] });
+        case '/mood': {
+          if (request.method() === 'GET') return json({ mood_log: fixture.moods });
+          const existing = fixture.moods.find(row => row.date === data.date);
+          if (existing) Object.assign(existing, data);
+          else fixture.moods.unshift({ ...data, id: fixture.moods.length + 1, created_at: new Date().toISOString() });
+          return json({ status: 'saved', date: data.date });
+        }
+        case '/journal':
+          if (request.method() === 'GET') return json({ entries: fixture.journal });
+          if (fixture.journalOffline) return json({ error: 'Try again' }, 503);
+          fixture.journal.unshift({ ...data, id: fixture.journal.length + 1, created_at: new Date().toISOString() });
+          return json({ status: 'saved', date: data.date });
         case '/plan/load': return json({ plan: fixture.plan, raw: null });
         case '/tasks': return json({ tasks: fixture.tasks, date: url.searchParams.get('date') });
         case '/tasks/update':
+          fixture.taskWrites.push(data.task_id);
+          if (fixture.failedTask === data.task_id) return json({error:'Try again'}, 503);
           fixture.tasks.find(item => item.id === data.task_id).completed = data.completed;
-          return json({ status: 'updated' });
+          return json({ status: 'updated', completed:data.completed });
         case '/tasks/checklist':
           fixture.added = data;
           for (const item of data.tasks) fixture.tasks.push({ ...item, id: fixture.tasks.length + 1, completed: false });
           return json({ tasks: fixture.tasks });
-        case '/tasks/history': return json({ by_date: [], weekly_days: [], by_day_type: [] });
+        case '/tasks/history': {
+          const date = fixture.added?.date;
+          const done = fixture.tasks.filter(item => item.completed).length;
+          const total = fixture.tasks.length;
+          return json({ by_date: date ? [{ date, done, total }] : [], weekly_days: [], by_day_type: [] });
+        }
         case '/progress':
           if (request.method()==='POST') {
-            fixture.weights=[data];
-            return json({status:'saved'});
+            if (fixture.weightOffline) return json({error:'Try again'}, 503);
+            fixture.weights=fixture.weights.filter(row => row.date !== data.date).concat(data);
+            return json({status:'saved', date:data.date});
           }
           if (fixture.progressGate) await fixture.progressGate;
           if (fixture.progressOffline) return json({}, 503);
@@ -272,6 +327,7 @@ async function exercise(context, fixture) {
   assert.equal(await page.evaluate(() => localStorage.length), 1, 'Only session credentials belong in browser storage');
 
   const phone = await context.newPage();
+  await phone.clock.setFixedTime(new Date('2026-12-20T19:00:00Z'));
   await phone.setViewportSize({ width: 320, height: 670 });
   await phone.emulateMedia({ reducedMotion: 'reduce' });
   await phone.goto(base + 'workout.html');
@@ -323,6 +379,15 @@ async function exercise(context, fixture) {
   await heart.click();
   assert.equal(await heart.getAttribute('aria-pressed'), 'true');
   assert.ok(await animated('heart-wave'));
+  // Reject only the last task. A retry must not rewrite completed rows.
+  fixture.failedTask = fixture.tasks.at(-1).id;
+  await action('finish').press('Enter');
+  await action('confirmFinish').click();
+  await lookup('.toast[data-kind=error]').filter({hasText:/retry the remaining/i}).waitFor();
+  assert.equal(await lookup('.workout-saved').count(), 0);
+  assert.deepEqual(fixture.tasks.map(task => task.completed), [true, true, false]);
+  const beforeRetry = fixture.taskWrites.length;
+  delete fixture.failedTask;
   await action('finish').press('Enter');
   await action('confirmFinish').click();
   await visible('.today .workout-saved');
@@ -331,21 +396,51 @@ async function exercise(context, fixture) {
   assert.equal(fixture.generations,1);
   assert.equal(fixture.planWrites,2);
   assert.equal(fixture.added.mode,'plan');
+  assert.deepEqual(fixture.taskWrites.slice(beforeRetry), [fixture.tasks.at(-1).id]);
+  await page.reload();
+  await visible('.today .workout-saved');
+  assert.equal(await lookup('[data-act=chk]:checked').count(), fixture.tasks.length);
   assert.equal(await action('chk').first().isChecked(), true);
   await lookup('nav a[href="diet.html"]').click();
   await visible('#foodform');
+  const goals = {calories:2100, protein:100, carbs:230, fat:70};
+  await lookup('summary').filter({hasText:'Daily targets'}).click();
+  for (const [key,value] of Object.entries(goals)) await lookup('#target-'+key).fill(String(value));
+  await lookup('#targetform button').click();
+  await lookup('.toast.show').filter({hasText:'Targets saved'}).waitFor();
+  assert.deepEqual(JSON.parse(fixture.state.get('fitcore_macro_targets_v1')), goals);
   await lookup('#fn').fill('Oats & berries');
   await lookup('#fk').fill('325');
   await lookup('#fp').fill('15');
+  await lookup('#fc').fill('42');
+  await lookup('#ff').fill('9');
   await lookup('#foodform button').click();
   await visible('.meals .swr');
+  const today = '2026-12-21';
+  const meals = JSON.parse(fixture.state.get('fitcore_food_log_v1'))[today];
+  assert.equal(meals.length, 1);
+  assert.deepEqual(meals[0], {id:meals[0].id, name:'Oats & berries', cals:325, protein:15, carbs:42, fat:9});
+  // A failed water update is queued by the shell. Retry once and read back
+  // after reload to distinguish the on-screen counter from an actual write.
+  const waterKey = 'fitcore_water_v1';
+  fixture.failedKey = waterKey;
   await lookup('[data-water] [data-act=mw]').click();
   await lookup('[data-water] [data-count]').filter({hasText:'1'}).waitFor();
-  await page.evaluate(() => window.FitcoreStorage.flush());
+  await page.locator('#sync-alert').waitFor();
+  assert.equal(fixture.state.has(waterKey), false);
+  delete fixture.failedKey;
+  await page.locator('#sync-alert button').click();
+  await page.locator('#sync-alert').waitFor({state:'hidden'});
+  assert.equal(JSON.parse(fixture.state.get(waterKey))[today], 1);
   await page.reload();
   await visible('.meals .swr');
   assert.match(await lookup('.meals').innerText(),/Oats & berries/);
   assert.equal(await lookup('[data-count]').innerText(),'1');
+  assert.equal(await lookup('.glass .f').count(), 1);
+  for (const [key,amount] of Object.entries({calories:325, protein:15, carbs:42, fat:9})) {
+    assert.equal(await lookup('[data-stat='+key+']').getAttribute('data-value'), String(amount));
+    assert.equal(await lookup('#target-'+key).inputValue(), String(goals[key]));
+  }
   await action('rmf').click();
   await visible('[data-act=confirmMeal]');
   await page.keyboard.press('Escape');
@@ -404,11 +499,65 @@ async function exercise(context, fixture) {
   assert.ok(await lookup('#pg').evaluate(el => el.scrollWidth <= el.clientWidth));
   assert.ok(await shellNodes.evaluate(nodes => nodes.every(node => node.isConnected)));
   await shellNodes.dispose();
+  const history = lookup('.card').filter({hasText:'Workout history'});
+  assert.match(await history.innerText(), /Dec 21 · 3 exercises/);
+  assert.equal(await lookup('[data-stat=total]').getAttribute('data-value'), '1');
+  fixture.weightOffline = true;
   await lookup('#wi').fill('71.5');
+  await lookup('#weightform button').click();
+  await visible('.toast.show[data-kind=error]');
+  assert.equal(await lookup('#wi').inputValue(), '71.5');
+  assert.equal(fixture.weights.length, 0);
+  fixture.weightOffline = false;
   await lookup('#weightform button').click();
   await visible('.loglist');
   assert.equal(fixture.weights[0].weight,71.5);
   assert.equal(fixture.weights[0].date,'2026-12-21');
+  assert.equal(fixture.weights[0].workout_done, true);
+  await lookup('#wi').fill('71.8');
+  await lookup('#weightform button').click();
+  await lookup('.loglist li').filter({hasText:'71.8 kg'}).waitFor({state:'attached'});
+  await page.reload();
+  await lookup('.loglist summary').click();
+  assert.equal(await lookup('.loglist li').count(), 1);
+  assert.match(await lookup('.loglist li').innerText(), /71\.8 kg/);
+  assert.match(await history.innerText(), /Dec 21 · 3 exercises/);
+  assert.equal(fixture.weights.length, 1);
+  await lookup('nav a[href="index.html"]').click();
+  await visible('.today .workout-saved');
+  assert.equal(await lookup('[data-stat=weekly]').getAttribute('data-value'), '1');
+  assert.equal(await lookup('[data-stat=calories]').getAttribute('data-value'), '325');
+  assert.equal(await lookup('[data-count]').innerText(), '1');
+
+  // The phone opened Nutrition before the first meal and glass were saved.
+  // A stale tab must apply its action to the latest log, then show that result.
+  const phoneCount = mobile.locator('[data-water] [data-count]');
+  assert.equal(await phoneCount.innerText(), '0');
+  assert.equal(await mobile.locator('.meals .swr').count(), 0);
+  await mobile.locator('[data-water] [data-act=mw]').click();
+  await phoneCount.filter({hasText: /^2$/}).waitFor();
+  assert.equal(JSON.parse(fixture.state.get(waterKey))[today], 2);
+  await lookup('[data-water] [data-act=lw]').click();
+  await page.evaluate(() => window.FitcoreStorage.flush());
+  await lookup('[data-water] [data-count]').filter({hasText: /^1$/}).waitFor();
+  assert.equal(JSON.parse(fixture.state.get(waterKey))[today], 1);
+
+  const phoneMeal = name => mobile.locator('.meals .swr').filter({hasText: name});
+  const savedMeals = () => JSON.parse(fixture.state.get('fitcore_food_log_v1'))[today];
+  await mobile.locator('#fn').fill('Banana');
+  await mobile.locator('#fk').fill('95');
+  await mobile.locator('#foodform button').click();
+  await phoneMeal('Banana').waitFor();
+  await phoneMeal('Oats & berries').waitFor();
+  assert.deepEqual(savedMeals().map(row => row.name), ['Oats & berries', 'Banana']);
+  await phoneMeal('Banana').locator('[data-act=rmf]').click();
+  await mobile.locator('[data-act=confirmMeal]').click();
+  await phoneMeal('Banana').waitFor({state: 'detached'});
+  assert.deepEqual(savedMeals(), meals);
+  await phone.reload();
+  await phoneMeal('Oats & berries').waitFor();
+  assert.equal(await mobile.locator('.meals .swr').count(), 1);
+  assert.equal(await phoneCount.innerText(), '1');
   await lookup('nav a[href="coach.html"]').click();
   await lookup('[data-act=mode][data-v=Nutrition]').click();
   await visible('#chat.new-topic');
@@ -419,6 +568,82 @@ async function exercise(context, fixture) {
   await lookup('#coachform button').click();
   await lookup('.bub').filter({hasText:'<img src=x>'}).waitFor();
   assert.equal(await lookup('#chat img').count(),0);
+  await lookup('[data-act=mode][data-v=Wellness]').click();
+  await visible('[data-act=wellness]');
+  const coachURL = page.url();
+  const chat = await lookup('#chat').elementHandle();
+  await action('wellness').click();
+  await visible('#wellness[open]');
+  assert.equal(page.url(), coachURL);
+  assert.ok(await chat.evaluate(el => el.isConnected), 'Opening the card should leave Coach mounted');
+  await chat.dispose();
+  const submitEntry = async (kind, status = 200) => {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/' + kind),
+      lookup('#' + kind + '-form button[type=submit]').click()
+    ]);
+    assert.equal(response.status(), status);
+    await response.finished();
+  };
+  const note = 'Walked in the sunshine';
+  const mood = score => lookup('#mood-form label:has(input[name=score][value="' + score + '"])');
+  await mood(3).click();
+  await submitEntry('mood');
+  assert.equal(fixture.moods[0].score, 3);
+  await mood(4).click();
+  await lookup('#mood-form textarea').fill(note);
+  await submitEntry('mood');
+  assert.equal(fixture.moods.length, 1, 'A second mood updates the same local day');
+  assert.equal(fixture.moods[0].date, today);
+  assert.equal(fixture.moods[0].score, 4);
+  assert.equal(fixture.moods[0].note, note);
+
+  const draft = lookup('#journal-form textarea');
+  const firstEntry = 'A quiet morning <img src=x>';
+  const secondEntry = 'A good stretch before bed';
+  await draft.fill(firstEntry);
+  fixture.journalOffline = true;
+  await submitEntry('journal', 503);
+  assert.equal(fixture.journal.length, 0);
+  assert.equal(await draft.inputValue(), firstEntry);
+  fixture.journalOffline = false;
+  await submitEntry('journal');
+  await draft.fill(secondEntry);
+  await submitEntry('journal');
+  assert.deepEqual(fixture.journal.map(row => [row.date, row.text]), [[today, secondEntry], [today, firstEntry]]);
+  await lookup('#wellness [data-panel=history]').click();
+  for (const text of [note, firstEntry, secondEntry]) await lookup('#well-history').filter({ hasText: text }).waitFor();
+  assert.equal(await lookup('#well-history img[src=x]').count(), 0);
+  await page.keyboard.press('Escape');
+  await lookup('#wellness[open]').waitFor({ state: 'hidden' });
+  assert.equal(page.url(), coachURL);
+  assert.equal(await page.evaluate(() => localStorage.length), 1);
+
+  // An old bookmark in a second tab should reopen the card with the saved records.
+  await phone.goto(base + 'mental.html');
+  const card = mobile.locator('#wellness[open]');
+  await card.waitFor();
+  await card.locator('#mood-form input[name=score][value="4"]:checked').waitFor({state:'attached'});
+  assert.equal(await card.locator('#mood-form textarea').inputValue(), note);
+  const fitsPhone = el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().left >= 0 &&
+    el.getBoundingClientRect().right <= innerWidth;
+  assert.ok(await card.evaluate(fitsPhone));
+  await card.locator('[data-panel=history]').click();
+  for (const text of [note, firstEntry, secondEntry]) await card.locator('#well-history').filter({ hasText: text }).waitFor();
+  assert.ok(await card.evaluate(fitsPhone));
+  await card.locator('[data-panel=pause]').click();
+  await card.locator('#well-start').click();
+  await card.locator('.well-breath').filter({hasText:'Breathe in'}).waitFor();
+  const quote = await card.locator('blockquote').innerText();
+  await card.locator('#well-next').click();
+  assert.notEqual(await card.locator('blockquote').innerText(), quote);
+  assert.equal(await card.locator('.well-breath').evaluate(el => el.getAnimations().length), 0);
+  await card.locator('[data-panel=write]').click();
+  assert.equal(await card.locator('#well-start').textContent(), 'Start breathing');
+  assert.equal(await card.locator('#journal-form textarea').inputValue(), '');
+  await card.locator('[data-well-close]').click();
+  await card.waitFor({ state: 'hidden' });
+  await mobile.locator('#chat').waitFor();
   await lookup('.identity').click();
   const savesBeforeLogout=fixture.saves;
   await action('leave').click();
@@ -452,7 +677,7 @@ async function exercise(context, fixture) {
     try {
       await exercise(context, fixture);
       assert.deepEqual(fixture.errors, []);
-      console.log('Offline Google sign-in, profile retry, workouts, theme, mobile and session checks passed.');
+      console.log('Offline sign-in, profile, workouts, nutrition, water, progress, Wellness, theme and mobile checks passed.');
     } catch (error) {
       console.error(fixture.errors);
       for (const tab of context.pages()) {

@@ -741,3 +741,90 @@ aside,.chips{isolation:isolate}
  .canvas.arrived:not(.ready) .home>.card{animation-name:route-card}
  @keyframes route-card{from{transform:translateY(6px)}}
 }
+
+/* Wellness stays on top of the current Coach conversation. */
+.well-link{display:flex;align-items:center;gap:10px;margin-top:18px;padding:14px 16px;background:var(--s2);color:var(--a);font-weight:620;border-radius:12px;width:100%}
+.well-link .ic:last-child{margin-left:auto}
+.well-link[aria-busy]{cursor:progress}
+#wellness{--inset:clamp(18px,3.4vw,32px);width:min(900px,96%);max-width:calc(100% - 16px);max-height:min(92svh,var(--key-height,92svh));padding:0;border-radius:22px;overflow:hidden}
+#wellness[open]{display:flex;flex-direction:column}
+#wellness p{margin:0}
+#wellness [hidden]{display:none}
+.well-top{padding:18px var(--inset);border-bottom:1px solid var(--b)}
+#well-title{font-size:var(--title);letter-spacing:-.035em}
+.well-top .chips{margin-top:10px}
+.well-body{padding:24px var(--inset);overflow:auto;overscroll-behavior:contain;min-height:0}
+.well-load{display:flex;gap:10px;align-items:center;color:var(--m)}
+.well-load span:not(:empty){padding-block:10px}
+.well-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.well-pair>p{grid-column:1/-1}
+.well-pair>form,.well-pair>div{background:var(--s);border-radius:16px;display:flex;flex-direction:column;padding:22px;gap:14px;min-width:0}
+.well-pair fieldset{display:flex;flex-direction:column;flex:1;gap:14px;border:0;min-width:0;padding:0}
+.well-pair legend{margin-bottom:12px;padding:0}
+.feelings,.well-week{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.feelings label,.well-week div{display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;position:relative;color:var(--m)}
+.feelings label{font-size:var(--small);font-weight:600;background:var(--bg);border:1px solid var(--b);border-radius:12px;padding:10px 0;cursor:pointer}
+.feelings input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:inherit}
+.feelings label:has(:checked){background:var(--a);color:var(--ak);border-color:var(--a)}
+.feelings label:has(:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
+.feelings svg,.well-week svg{height:30px;width:30px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round}
+.well-label textarea{margin-top:6px}
+.well-pair textarea,.well-pair select{color:var(--t);background:var(--bg);font:inherit;border-radius:10px;border:1px solid var(--line);padding:10px}
+.well-pair textarea{display:block;width:100%;resize:vertical;min-height:84px;font-size:var(--lead);scroll-margin:14px}
+#journal-form textarea{flex:1;min-height:148px}
+.well-pair textarea::placeholder{color:var(--m)}
+.well-prompt{display:flex;align-items:center;gap:6px;color:var(--m);justify-content:space-between}
+.well-prompt .ib{color:var(--a);border-radius:50%;background:var(--s2);margin-right:0}
+.well-action{display:flex;align-items:center;gap:12px;margin-top:auto}
+.well-action [role=status]{font-size:var(--small);font-weight:600;color:var(--good)}
+.well-action .failed[role=status]{color:var(--bad)}
+#wellness .btn.s{background:var(--bg);border:1px solid var(--line)}
+.well-week{grid-template-columns:repeat(7,minmax(0,1fr));background:var(--s);border-radius:14px;padding:16px 8px;margin:8px 0 20px}
+.well-week svg{color:var(--a)}
+.well-empty{display:grid;place-items:center;height:30px}
+.well-empty::after{content:'';width:8px;height:8px;border-radius:50%;background:var(--line)}
+.well-top .ib{margin-right:0}
+@media(min-width:761px){.well-body{min-height:min(435px,52svh)}}
+
+.well-log article{padding:18px 0;border-top:1px solid var(--b)}
+.well-log article>div+div{margin-top:12px}
+.well-log p{white-space:pre-wrap;line-height:1.65}
+#well-pause .btn{align-self:center;margin-top:auto}
+#well-pause blockquote{margin:auto 12px;font-size:var(--title);line-height:1.22;letter-spacing:-.035em;color:var(--a)}
+.well-breath{position:relative;isolation:isolate;width:190px;height:190px;display:grid;align-content:center;text-align:center;align-self:center;color:var(--a)}
+.well-breath::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:50%;background:var(--s2);border:1px solid var(--line);transform:scale(.68)}
+.well-breath.expanded::before{transform:scale(1)}
+.well-breath strong{font-size:var(--lead)}
+@media(prefers-reduced-motion:no-preference){
+ .well-breath::before{transition:transform var(--breath,.3s) ease-in-out}
+ .well-body>section,.well-link{animation:appear .22s var(--ease)}
+ .feelings label{transition:color .15s,background .15s}
+}
+@media(max-width:760px){
+ .well-pair{grid-template-columns:minmax(0,1fr);gap:14px}
+ .well-top{padding-block:10px 12px}
+ .well-top .chips{margin-top:4px;width:100%}
+ .well-pair>form,.well-pair>div{padding:16px;gap:10px}
+ .well-body{padding-block:16px max(16px,env(safe-area-inset-bottom))}
+ #well-title{font-size:var(--lead)}
+ #wellness{--inset:14px}
+ .well-week{gap:2px;padding-inline:0}
+ .well-week svg,.feelings svg,.well-empty{width:25px;height:25px}
+ .well-link{padding-inline:12px;gap:6px}
+}
+@media(max-width:390px){
+ #wellness{--inset:10px}
+ .well-week small,.well-top .chips button,.well-link{font-size:var(--small)}
+ .well-top .chips button{padding-inline:4px}
+ .well-pair>form,.well-pair>div{padding:12px}
+ .well-week small:last-child{max-width:100%;line-height:1.15}
+ .feelings{gap:3px}
+}
+@media(max-height:430px){
+ .well-top{padding-block:4px}
+ #wellness{overflow:auto}
+ .well-body{overflow:visible;min-height:auto}
+}
+@media(forced-colors:active){
+ .feelings label:has(:checked){outline:2px solid Highlight;outline-offset:-4px}
+}

@@ -111,8 +111,8 @@
     fitcoreState.setItem('fitcore_plan_full_v1', JSON.stringify(plan));
     fitcoreState.setItem('fitcore_plan_meta_v1', JSON.stringify(meta));
     const today = now.toLocaleDateString('en-US', {weekday: 'long'}).toLowerCase();
-    const tasks = plan[today] || [];
-    if (tasks.length) await saveChecklist(tasks, 'plan', now);
+    // An explicit rest day replaces unfinished plan rows, keeping custom and completed ones.
+    if (Array.isArray(plan[today])) await saveChecklist(plan[today], 'plan', now);
     return meta;
   };
 })();

@@ -134,7 +134,7 @@ DECLARE
 BEGIN
   IF member_id IS NULL OR p_day IS NULL OR p_mode IS NULL OR
      p_mode NOT IN ('custom', 'plan', 'seed') OR
-     jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR jsonb_array_length(p_items) = 0 THEN
+     jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR (p_mode <> 'plan' AND jsonb_array_length(p_items) = 0) THEN
     RAISE EXCEPTION 'Invalid checklist' USING ERRCODE = '22023';
   END IF;
   IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_items) item
@@ -168,6 +168,71 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.fitcore_save_tasks(date, jsonb, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.fitcore_save_tasks(date, jsonb, text) TO authenticated;
+
+-- Apply a single edit against the latest cloud copy, even from a stale tab.
+-- A short list of request IDs makes retries after a lost response idempotent.
+CREATE OR REPLACE FUNCTION public.fitcore_change_log(
+  p_day date, p_action text, p_item jsonb, p_request uuid
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
+AS $$
+DECLARE
+  member_id uuid := auth.uid();
+  log_key text;
+  day_key text := to_char(p_day, 'YYYY-MM-DD');
+  snapshot jsonb;
+  receipts jsonb;
+  meals jsonb;
+  cups int;
+  position_in_list int;
+BEGIN
+  IF member_id IS NULL OR p_day IS NULL OR p_request IS NULL OR p_action IS NULL OR
+     p_action NOT IN ('drink','undo_drink','add_meal','remove_meal') THEN
+    RAISE EXCEPTION 'Invalid log edit' USING ERRCODE = '22023';
+  END IF;
+  log_key := CASE WHEN p_action IN ('drink','undo_drink') THEN 'fitcore_water_v1'
+                  ELSE 'fitcore_food_log_v1' END;
+  PERFORM pg_advisory_xact_lock(hashtext(member_id::text), hashtext(log_key));
+  SELECT value::jsonb INTO snapshot FROM public.account_page_state
+    WHERE user_id=member_id AND key=log_key FOR UPDATE;
+  SELECT value::jsonb INTO receipts FROM public.account_page_state
+    WHERE user_id=member_id AND key=log_key || '_requests' FOR UPDATE;
+  snapshot := coalesce(snapshot, '{}'::jsonb);
+  receipts := coalesce(receipts, '[]'::jsonb);
+  IF receipts ? p_request::text THEN RETURN snapshot; END IF;
+
+  IF log_key='fitcore_water_v1' THEN
+    cups := coalesce((snapshot->>day_key)::int, 0);
+    cups := CASE WHEN p_action='drink' THEN greatest(cups,least(cups+1,8))
+                 ELSE greatest(cups-1,0) END;
+    snapshot := jsonb_set(snapshot, ARRAY[day_key], to_jsonb(cups));
+  ELSE
+    IF jsonb_typeof(p_item) IS DISTINCT FROM 'object' OR nullif(btrim(p_item->>'name'),'') IS NULL THEN
+      RAISE EXCEPTION 'Missing meal' USING ERRCODE = '22023';
+    END IF;
+    meals := coalesce(snapshot->day_key,'[]'::jsonb);
+    IF p_action='add_meal' THEN
+      IF NOT meals @> jsonb_build_array(p_item) THEN
+        meals := meals || jsonb_build_array(p_item);
+      END IF;
+    ELSE
+      -- Remove the requested meal only, never a neighbouring row whose index changed.
+      SELECT n-1 INTO position_in_list FROM jsonb_array_elements(meals)
+        WITH ORDINALITY AS items(item,n) WHERE item=p_item LIMIT 1;
+      IF position_in_list IS NOT NULL THEN meals := meals - position_in_list; END IF;
+    END IF;
+    snapshot := jsonb_set(snapshot, ARRAY[day_key], meals);
+  END IF;
+  IF jsonb_array_length(receipts)>=64 THEN receipts := receipts - 0; END IF;
+  INSERT INTO public.account_page_state(user_id,key,value) VALUES
+    (member_id,log_key,snapshot::text),
+    (member_id,log_key || '_requests',(receipts || jsonb_build_array(p_request))::text)
+  ON CONFLICT (user_id,key) DO UPDATE SET value=excluded.value;
+  RETURN snapshot;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.fitcore_change_log(date,text,jsonb,uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.fitcore_change_log(date,text,jsonb,uuid) TO authenticated;
 
 -- Make edits and resets in the diet screen part of the same cloud write as
 -- the daily records. A failed write rolls back both and uses the app's Retry.

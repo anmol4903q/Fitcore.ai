@@ -117,14 +117,14 @@ class SessionTests(unittest.TestCase):
 
     def test_checklist_uses_member_day_and_returns_the_whole_saved_list(self):
         db = Mock()
-        tasks = [{"task_text": "Rows"}]
-        rows = [{"id": 1, "task_text": "Planks", "completed": True}, {"id": 2, **tasks[0]}]
+        workout = [{"task_text": "Rows"}]
+        rows = [{"id": 1, "task_text": "Planks", "completed": True}, {"id": 2, **workout[0]}]
         db.rpc.return_value.execute.return_value = SimpleNamespace(data=rows)
         headers = {"Authorization": self.bearer()}
         with patch.object(service, "SyncPostgrestClient", return_value=db), \
              patch.object(service, "datetime", wraps=datetime) as clock:
             clock.utcnow.return_value = datetime(2026, 12, 17, 23, 5)
-            for mode in ("custom", "plan", "seed"):
+            for mode, tasks in (("custom", workout), ("plan", workout), ("seed", workout), ("plan", [])):
                 payload = {"user_id": "other", "mode": mode, "tasks": tasks,
                            "date": "2026-12-18", "utc_offset_minutes": 330}
                 result = self.client.post("/tasks/checklist", headers=headers, json=payload)

@@ -638,7 +638,7 @@ def save_tasks():
     # Old clients used a single endpoint for both adds and plan replacements.
     # An ambiguous request must preserve the rest of the member's day.
     mode = data.get("mode", "custom")
-    if mode not in ("custom", "plan", "seed") or not isinstance(tasks, list) or not tasks:
+    if mode not in ("custom", "plan", "seed") or not isinstance(tasks, list) or (not tasks and mode != "plan"):
         return jsonify({"error": "Send at least one task."}), 400
     if len(tasks) > 100 or not all(valid_task(task) for task in tasks):
         raise BadRequest()
@@ -717,11 +717,22 @@ def update_task():
 def tasks_history():
     user_id = g.user_id
     try:
-        res = sb().table("tasks").select("*") \
-            .eq("user_id", user_id) \
-            .order("date") \
-            .execute()
-        rows = res.data or []
+        # A single PostgREST response can stop in the middle of a workout.
+        # Count once, then advance by ID so the day is aggregated in full.
+        rows = []
+        total = None
+        while total is None or len(rows) < total:
+            query = sb().table("tasks").select(
+                "id,date,day_type,week_number,completed", count="exact" if not rows else None
+            ).eq("user_id", user_id).order("id").limit(1000)
+            if rows:
+                query = query.gt("id", rows[-1]["id"])
+            result = query.execute()
+            if not rows:
+                total = result.count
+            if not result.data:
+                break
+            rows.extend(result.data)
 
         # Aggregate by date
         date_map = {}
@@ -827,24 +838,34 @@ def tasks_ai_feedback():
 # ══════════════════════════════════════════════════════════════
 # PROGRESS  (weight log)
 # ══════════════════════════════════════════════════════════════
+def confirm_entry(result, date):
+    # PostgREST returns the written row by default. An empty result does not
+    # confirm a save, particularly for append-only journal entries.
+    if not result.data:
+        return jsonify({"error": "Save not confirmed. Check your history before retrying."}), 503
+    return jsonify({"status": "saved", "date": date})
+
+
 @app.route("/progress", methods=["POST"])
 def save_progress():
     data         = g.payload
     user_id = g.user_id
     weight       = data.get("weight")
     workout_done = data.get("workout_done", False)
-    if not amount(weight, 1000) or not weight or not isinstance(workout_done, bool):
+    # The database stores kilograms to one decimal place. Smaller values
+    # round to zero and would disappear from the progress chart.
+    if not amount(weight, 1000) or weight < 0.05 or not isinstance(workout_done, bool):
         raise BadRequest()
     date         = data.get("date", today_str())
 
     try:
-        sb().table("progress").upsert({
+        result = sb().table("progress").upsert({
             "user_id":      user_id,
             "weight":       weight,
             "workout_done": workout_done,
             "date":         date,
         }, on_conflict="user_id,date").execute()
-        return jsonify({"status": "saved", "date": date})
+        return confirm_entry(result, date)
     except (APIError, httpx.HTTPError) as error:
         return service_error(error)
 
@@ -878,7 +899,7 @@ def save_mood():
         return jsonify({"error": "score required"}), 400
 
     try:
-        sb().table("mood_log").upsert({
+        result = sb().table("mood_log").upsert({
             "user_id": user_id,
             "date":    date,
             "score":   score,
@@ -886,7 +907,7 @@ def save_mood():
             "label":   data.get("label", ""),
             "note":    data.get("note", ""),
         }, on_conflict="user_id,date").execute()
-        return jsonify({"status": "saved", "date": date})
+        return confirm_entry(result, date)
     except (APIError, httpx.HTTPError) as error:
         return service_error(error)
 
@@ -894,10 +915,12 @@ def save_mood():
 def get_mood():
     user_id = g.user_id
     limit = history_limit(30)
+    offset = max(0, request.args.get("offset", default=0, type=int))
     try:
-        res = sb().table("mood_log").select("*") \
+        res = sb().table("mood_log").select("id,date,score,emoji,label,note,created_at") \
             .eq("user_id", user_id) \
             .order("date", desc=True) \
+            .offset(offset) \
             .limit(limit) \
             .execute()
         return jsonify({"mood_log": res.data or []})
@@ -920,14 +943,14 @@ def save_journal():
         return jsonify({"error": "text required"}), 400
 
     try:
-        sb().table("journal").insert({
+        result = sb().table("journal").insert({
             "user_id":    user_id,
             "date":       date,
             "text":       text,
             "mood":       data.get("mood", ""),
             "created_at": now_iso(),
         }).execute()
-        return jsonify({"status": "saved", "date": date})
+        return confirm_entry(result, date)
     except (APIError, httpx.HTTPError) as error:
         return service_error(error)
 
@@ -935,10 +958,13 @@ def save_journal():
 def get_journal():
     user_id = g.user_id
     limit = history_limit(20)
+    offset = max(0, request.args.get("offset", default=0, type=int))
     try:
-        res = sb().table("journal").select("*") \
+        res = sb().table("journal").select("id,date,text,mood,created_at") \
             .eq("user_id", user_id) \
             .order("created_at", desc=True) \
+            .order("id", desc=True) \
+            .offset(offset) \
             .limit(limit) \
             .execute()
         return jsonify({"entries": res.data or []})

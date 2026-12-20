@@ -140,6 +140,7 @@ async function navigate(route,hash='',method='pushState'){
   const [,next]=route
   closeMenu()
   modal.close()
+  $('#wellness')?.close()
   cancelHold()
   cancelSwipe()
   transition?.skipTransition()
@@ -188,7 +189,9 @@ async function navigate(route,hash='',method='pushState'){
       if(loaded && page==='dash')Object.assign(state,{tasks:S.tasks,plan:S.plan,fav:S.fav})
       else await loadTraining(state,signal)
     }
-    if(next==='coach')await loadMessages(0,state,signal)
+    const bookmark=!loaded && next==='coach' && document.body.hasAttribute('data-wellness')
+    if(bookmark)state.mode=3
+    if(next==='coach')await loadMessages(state.mode,state,signal)
     if(next==='prog'){
       const [{progress}]=await Promise.all([request('/progress?limit=365',undefined,signal),loadProgress(state,signal)])
       state.weights=progress.filter(x=>asNumber(x.weight)>0).map(x=>({d:x.date,v:asNumber(x.weight),done:x.workout_done===true}))
@@ -213,6 +216,7 @@ async function navigate(route,hash='',method='pushState'){
       loading(false)
       if(method)setAddress(route,method)
       focusTarget(hash)
+      if(bookmark)openWellness()
       if(page==='dash' && shell.fitcorePlanReadyFor===account.uid){
         delete shell.fitcorePlanReadyFor
         toast('Your weekly plan is ready.')
@@ -248,7 +252,8 @@ async function navigate(route,hash='',method='pushState'){
   }
 }
 function onHistory(){
-  const route=byFile(new URL(shell.location.href).searchParams.get('page'))
+  const file=new URL(shell.location.href).searchParams.get('page')
+  const route=byFile(file==='mental.html'?'coach.html':file)
   if(route)navigate(route,'','replaceState')
 }
 shell.addEventListener('popstate',onHistory)
@@ -418,7 +423,7 @@ const views={
     const list=S.messages[S.mode]
     return header('AI Coach',aiUnavailable?'AI is offline in this preview. You can still review saved messages.':'Choose a topic for your conversation.',list.length?'<button class="textlink" data-act="clear">Clear chat</button>':'')+
     `<div class="coachbox">${seg(modes,modes[S.mode],'mode')}
-    ${S.mode===3?'<a class="textlink" href="mental.html">Open mood log and journal</a>':''}<div class="chat" id="chat" role="log"><div class="bub">${ic('sparkle')} Hi ${esc(S.name)}! ${['Ask me about today’s activity or your plan.','Let’s look at your training.','Ask about your meals, water or macros.','Ready for a short break?'][S.mode]}</div>${list.map(m=>`<div class="bub ${m.user?'u':''}">${showText(m.text)}</div>`).join('')}${pending===S.mode?'<div class="bub skel">Typing…</div>':''}</div>
+    ${S.mode===3?`<button class="well-link" data-act="wellness" aria-haspopup="dialog">${ic('cal')} Open mood log and journal ${ic('arrow')}</button>`:''}<div class="chat" id="chat" role="log"><div class="bub">${ic('sparkle')} Hi ${esc(S.name)}! ${['Ask me about today’s activity or your plan.','Let’s look at your training.','Ask about your meals, water or macros.','Ready for a short break?'][S.mode]}</div>${list.map(m=>`<div class="bub ${m.user?'u':''}">${showText(m.text)}</div>`).join('')}${pending===S.mode?'<div class="bub skel">Typing…</div>':''}</div>
     ${aiUnavailable?'':`<div class="sug">${suggestions[S.mode].map(s=>`<button data-act="sug">${esc(s)}</button>`).join('')}</div>
     <form class="fm" id="coachform"><input aria-label="Message your coach" id="cm" maxlength="4000" placeholder="Message your coach" autocomplete="off" required><button class="btn" ${pending!==false?'disabled':''}>Send ${ic('arrow')}</button></form>`}</div>`
   },
@@ -450,7 +455,7 @@ const views={
     const curr=weight(chart.at(-1)?.v||0),delta=curr-weight(chart[0]?.v||0)
     return header('Progress','Trends and workout history')+
     `<div class="grid pairs"><section class="card wide"><div class="row spread">${title('trend','Weight trend')}${seg(['7d','30d','365d'],S.range,'range')}</div>${chart.length?`<div class="big">${fmt(curr)}<small> ${unit()}</small></div><p class="m">${delta>0?'+':delta<0?'−':''}${fmt(delta)} ${unit()} since ${dateLabel(chart[0].d)}</p>${chart.length>1?trend(chart):''}<details class="loglist"><summary>View weigh-ins (${chart.length})</summary><ul>${[...chart].reverse().map(x=>`<li class="li"><span>${dateLabel(x.d)}</span><strong>${fmt(weight(x.v))} ${unit()}</strong></li>`).join('')}</ul></details>`:'<p class="m">No weigh-ins in this period.</p>'}</section>
-    <section class="card">${title('plus','Log weight')}<form class="fm" id="weightform"><input id="wi" aria-label="Today’s ${unit()}" type="number" step="0.1" min="0.1" max="${S.metric?1000:2204}" placeholder="Today’s ${unit()}" inputmode="decimal" required><button class="btn">Log</button></form><p class="m fine">A new weigh-in replaces today’s entry.</p></section>
+    <section class="card">${title('plus','Log weight')}<form class="fm" id="weightform"><input id="wi" aria-label="Today’s ${unit()}" type="number" step="0.1" min="${S.metric?0.1:0.2}" max="${S.metric?1000:2204}" placeholder="Today’s ${unit()}" inputmode="decimal" required><button class="btn">Log</button></form><p class="m fine">A new weigh-in replaces today’s entry.</p></section>
     <section class="card">${title('fire','Totals')}<h2>${stat('total',S.sessions.length)} workouts</h2><p class="m">${stat('streak',streak())}-day streak</p></section>
     <section class="card wide">${title('cal','Workout history')}${[...S.sessions].reverse().map(x=>`<div class="li"><span>Workout completed</span><span class="m">${dateLabel(x.d)} · ${x.count} ${x.count===1?'exercise':'exercises'}</span></div>`).join('')||'<p class="m">Completed workouts will appear here.</p>'}</section></div>`
   },
@@ -595,7 +600,12 @@ async function changeWater(amount) {
   const previous=asNumber(log[today])
   if(amount>0 && previous>=S.target) return toast('Daily water goal reached.')
   S.water=Math.max(0,previous+amount)
-  const saving=persist(waterKey,{...log,[today]:S.water})
+  const saving=fitcoreState.editLog(today,amount>0?'drink':'undo_drink',null,{...log,[today]:S.water})
+  paintWater()
+  await saving
+  toast(S.water+' of '+S.target+' glasses logged')
+}
+function paintWater(){
   // Keep the existing glasses mounted so only the changed one fills or drains.
   const card=$('[data-water]')
   if(card){
@@ -607,20 +617,38 @@ async function changeWater(amount) {
     if(focus===add&&add.disabled)remove.focus({preventScroll:true})
     if(focus===remove&&remove.disabled)add.focus({preventScroll:true})
   }
-  await saving
-  toast(S.water+' of '+S.target+' glasses logged')
 }
 
-async function saveFood(items,removedIndex) {
+// A shell-level retry can finish after the original form has returned.
+function syncLog(event){
+  if(!loaded||getLocalAuth()!==account||!['dash','nut'].includes(page))return
+  if(event.detail.key===waterKey){
+    S.water=asNumber(read(waterKey)[today])
+    paintWater()
+  }else if(!savingFood){
+    loadMeals()
+    draw()
+  }
+}
+shell.addEventListener('fitcore-log-saved',syncLog)
+window.addEventListener('pagehide',()=>shell.removeEventListener('fitcore-log-saved',syncLog))
+window.addEventListener('pageshow',()=>shell.addEventListener('fitcore-log-saved',syncLog))
+
+let savingFood=false
+async function saveFood(item,removedIndex) {
   const row=removedIndex===undefined?null:$('.meals [data-sl="'+removedIndex+'"]')
+  const log=read(foodKey),list=log[today]||[]
+  const items=row?list.filter((_,i)=>i!==removedIndex):[...list,item]
+  savingFood=true
   try {
-    await persist(foodKey,{...read(foodKey),[today]:items})
+    await fitcoreState.editLog(today,row?'remove_meal':'add_meal',item,{...log,[today]:items})
     if(row){
       row.classList.add('removing')
       const slide=$('.swi',row).getAnimations().find(a=>a.animationName==='meal-out')
       if(slide) await slide.finished.catch(()=>{})
     }
   } finally {
+    savingFood=false
     // A failed write is still in the shell's retry queue. Keep its working
     // copy in sync and preserve any draft being typed while removing a row.
     loadMeals()
@@ -631,9 +659,10 @@ async function saveFood(items,removedIndex) {
 
 async function saveWeight() {
   const input=Number($('#wi').value)
-  const value=S.metric?input:Number((input/2.20462262).toFixed(3))
-  const done=S.weights.find(x=>x.d===today)?.done||false
-  await request('/progress',{date:today,weight:value,workout_done:done})
+  const value=S.metric?input:Number((input/2.20462262).toFixed(1))
+  const done=S.sessions.some(x=>x.d===today)
+  const result=await request('/progress',{date:today,weight:value,workout_done:done})
+  if(result.status!=='saved'||result.date!==today)throw new Error('Unconfirmed weigh-in')
   S.weights=S.weights.filter(x=>x.d!==today)
   S.weights.push({d:today,v:value,done})
   draw(false,['wi'])
@@ -743,6 +772,23 @@ async function send() {
 // Serialize changes inside each screen. The shell owns retries for queued
 // account writes even if the user navigates away while a save is in flight.
 let busy=false
+async function openWellness(){
+  const trigger=$('[data-act=wellness]')
+  if(!trigger||trigger.hasAttribute('aria-busy'))return
+  trigger.setAttribute('aria-busy','true')
+  try{
+    const {open}=await import('./wellness.js')
+    if(trigger.isConnected && !pg.inert && getLocalAuth()===account){
+      trigger.focus({preventScroll:true})
+      open({request,read})
+    }
+  }catch{
+    toast('Could not open your journal. Please retry.','error')
+  }finally{
+    trigger.removeAttribute('aria-busy')
+  }
+}
+
 async function run(action, control) {
   if (busy) {
     if (control?.type==='checkbox') control.checked=!control.checked
@@ -789,6 +835,7 @@ document.addEventListener('click',event=>{
   }
   if(!loaded || pg.inert) return
   const {v,k,i}=button.dataset
+  if(act==='wellness')return openWellness()
   if(act==='menu') return toggleMenu(button)
   if(act==='leave') return supabaseSignOut().catch(()=>toast('Couldn’t sign out. Please retry.','error'))
   if(act==='editgoal'||act==='editsetup') return location.assign('profile-setup.html?edit=1')
@@ -821,7 +868,7 @@ document.addEventListener('click',event=>{
         break
       case 'confirmMeal':
         modal.close()
-        return saveFood(read(foodKey)[today].filter((_,index)=>index!==Number(i)),Number(i))
+        return saveFood(read(foodKey)[today][Number(i)],Number(i))
       case 'range': {
         const old=S.range
         S.range=v
@@ -851,7 +898,7 @@ document.addEventListener('click',event=>{
         const chat=$('#chat')
         chat.style.setProperty('--slide',forward?'12px':'-12px')
         chat.classList.add('new-topic')
-        pg.scrollTop=pg.scrollHeight
+        pg.scrollTop=next===3?0:pg.scrollHeight
         break
       }
       case 'confirmClear': {
@@ -883,8 +930,8 @@ document.addEventListener('submit',event=>{
       case 'foodform': {
         const name=$('#fn').value.trim()
         if(!name) return $('#fn').focus()
-        const item={id:Date.now(),name,cals:+$('#fk').value,protein:+$('#fp').value,carbs:+$('#fc').value,fat:+$('#ff').value}
-        return saveFood([...(read(foodKey)[today]||[]),item])
+        const item={id:crypto.randomUUID(),name,cals:+$('#fk').value,protein:+$('#fp').value,carbs:+$('#fc').value,fat:+$('#ff').value}
+        return saveFood(item)
       }
       case 'targetform': {
         const targets=Object.fromEntries([...new FormData(form)].map(([key,value])=>[key,asNumber(value)]))
@@ -980,7 +1027,7 @@ function layoutViewport(){
   viewportTick=requestAnimationFrame(()=>{
     viewportTick=0
     const vv=window.visualViewport, field=document.activeElement
-    const typing=field?.matches('input:not([type=checkbox])')
+    const typing=field?.matches('input:not([type=checkbox],[type=radio]),textarea')
     const available=vv&&Math.abs(vv.scale-1)<.025?Math.round(vv.height):window.innerHeight
     const keyboard=!!typing&&(window.innerHeight-available>100||available<470)&&matchMedia('(max-width:1024px),(pointer:coarse)').matches
     document.body.classList.toggle('keyboard',keyboard)

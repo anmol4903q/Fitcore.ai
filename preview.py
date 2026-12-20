@@ -18,7 +18,7 @@ SCREENS = frozenset({
 ASSETS = frozenset({
     "Fitcore-Preview.png", "logo.png", "mobile-nav.css", "fitcore.css",
     "account-state.js", "page-entry.js", "supabase-config.js", "auth-screen.js",
-    "fitcore-app.js", "fitcore-plans.js", "fitcore-ui.js", "setup-screen.js",
+    "fitcore-app.js", "fitcore-plans.js", "fitcore-ui.js", "setup-screen.js", "wellness.js",
 })
 
 
