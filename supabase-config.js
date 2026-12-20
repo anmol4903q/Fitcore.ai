@@ -317,6 +317,7 @@
         target.searchParams.get('provider') !== 'google' || !storage.getItem(sessionKey + '-code-verifier')) {
       throw new Error('Unable to start Google sign-in.');
     }
+    window.rememberFitcoreDestination();
     window.location.assign(target.href);
   }
 

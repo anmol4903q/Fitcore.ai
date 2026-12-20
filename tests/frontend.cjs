@@ -320,9 +320,13 @@ async function exercise(context, fixture) {
   assert.equal(await phone.evaluate(() => localStorage.length), 0);
 
   // A tab that is already on sign-in must also open the account on a fresh login.
+  await page.goto(base + 'workout.html');
   await action('google').click();
-  await visible('.today');
+  await visible('.plan-controls');
+  assert.equal(new URL(page.url()).searchParams.get('page'), 'workout.html');
+  assert.equal(await page.evaluate(() => sessionStorage.length), 0);
   await mobile.locator('.today').waitFor();
+  assert.equal(new URL(phone.url()).searchParams.get('page'), 'index.html');
   assert.equal(fixture.authorizations, 2, 'Each Google sign-in needs only one redirect, including across tabs');
   assert.equal(fixture.saves, savesBeforeLogout, 'Signing in again must not overwrite a profile');
 }
