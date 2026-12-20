@@ -3,7 +3,7 @@
 if (!window.requireAuth?.() || !document.documentElement.hasAttribute('data-fitcore-access')) return
 const {html:esc,icon:ic,mark,goals,glide,switchTheme} = FitcoreUI
 const $=(s,e=document)=>e.querySelector(s), $$=(s,e=document)=>[...e.querySelectorAll(s)]
-const page = document.body.dataset.page
+let page = document.body.dataset.page
 const aiUnavailable = window.parent.FITCORE_CONFIG?.aiEnabled === false
 const root = document.documentElement
 const account = getLocalAuth()
@@ -25,8 +25,9 @@ const weekday = now.toLocaleDateString('en-US',{weekday:'long'}).toLowerCase()
 const dateLabel = d => new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})
 const wDays = Array.from({length:7},(_,i)=>day(i-6))
 const cap = word => word ? word[0].toUpperCase()+word.slice(1).replaceAll('_',' ') : ''
-const S = {name:account.name,profile:{},goal:'',days:0,target:8,water:0,food:[],targets:{},cal:0,metric:true,
-  plan:{},tasks:[],sessions:[],weights:[],range:'30d',mode:0,messages:[[],[],[],[]],fav:{}}
+const initialState = () => ({name:account.name,profile:{},goal:'',days:0,target:8,water:0,food:[],targets:{},cal:0,metric:true,
+  plan:{},tasks:[],sessions:[],weights:[],range:'30d',mode:0,messages:[[],[],[],[]],fav:{}})
+let S=initialState()
 let pending=false, activeFilter=false, pendingPlan=null, timer, drafts={}, loaded=false
 const count = () => S.tasks.filter(t=>t.completed).length
 const finished = () => S.tasks.length>0 && count()===S.tasks.length
@@ -52,82 +53,210 @@ async function persist(key, value) {
   fitcoreState.setItem(key, typeof value==='string'?value:JSON.stringify(value))
   await window.parent.FitcoreStorage.flush()
 }
-async function request(path, body) {
-  const init = body===undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}
+async function request(path, body, signal) {
+  const init = body===undefined ? {signal} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}
   const response=await fitcoreFetch(BACKEND+path,init)
   if(!response.ok) throw new Error('Could not reach Fitcore.')
   return response.json()
 }
-function loadMeals() {
-  S.targets = read(targetKey)
-  S.cal = asNumber(S.targets.calories)
-  S.water = asNumber(read(waterKey)[today])
-  S.food = (read(foodKey)[today]||[]).map(x=>({
+function loadMeals(state=S) {
+  state.targets = read(targetKey)
+  state.cal = asNumber(state.targets.calories)
+  state.water = asNumber(read(waterKey)[today])
+  state.food = (read(foodKey)[today]||[]).map(x=>({
     name:String(x.name), k:asNumber(x.cals), p:asNumber(x.protein), c:asNumber(x.carbs), f:asNumber(x.fat)
   }))
 }
-async function loadTraining() {
-  const [{plan},{tasks}]=await Promise.all([request('/plan/load'),request('/tasks?date='+today)])
-  S.plan = plan || read('fitcore_plan_full_v1')
-  S.fav = read('fitcore_favourites_v1')
-  const scheduled = S.plan[weekday] || []
-  S.tasks = !tasks.length && scheduled.length ? await saveChecklist(scheduled,'seed',now) : tasks
+let seeding
+async function loadTraining(state=S,signal) {
+  const [{plan},{tasks}]=await Promise.all([request('/plan/load',undefined,signal),request('/tasks?date='+today,undefined,signal)])
+  state.plan = plan || read('fitcore_plan_full_v1')
+  state.fav = read('fitcore_favourites_v1')
+  const scheduled = state.plan[weekday] || []
+  if(!tasks.length && scheduled.length){
+    // A read can be superseded, but a daily checklist write must finish only once.
+    if(signal?.aborted||getLocalAuth()!==account)return
+    seeding ||= saveChecklist(scheduled,'seed',now).finally(()=>{seeding=null})
+    state.tasks=await seeding
+  }else state.tasks=tasks
 }
 function updateToday() {
   S.sessions = S.sessions.filter(x=>x.d!==today)
   if(finished()) S.sessions.push({d:today,count:count()})
 }
-async function loadProgress() {
-  const {by_date} = await request('/tasks/history')
-  S.sessions = by_date.filter(x=>x.total>0 && x.done===x.total).map(x=>({d:x.date,count:asNumber(x.done)}))
+async function loadProgress(state,signal) {
+  const {by_date} = await request('/tasks/history',undefined,signal)
+  state.sessions = by_date.filter(x=>x.total>0 && x.done===x.total).map(x=>({d:x.date,count:asNumber(x.done)}))
 }
-async function loadMessages(mode) {
-  const {history} = await request('/history?page='+channels[mode])
-  S.messages[mode] = history.map(m=>({text:String(m.content),user:m.role==='user'}))
+async function loadMessages(mode,state=S,signal) {
+  const {history} = await request('/history?page='+channels[mode],undefined,signal)
+  state.messages[mode] = history.map(m=>({text:String(m.content),user:m.role==='user'}))
 }
-async function load() {
-  try {
-    const {profile} = await request('/profile/load')
-    if (!profile || typeof profile!=='object') throw new Error('Invalid profile')
-    const p = Object.keys(profile).length ? profile : read('fitcore_profile_'+account.uid)
-    if (typeof p.goal!=='string' || !Object.hasOwn(goals,p.goal)) {
-      location.replace('profile-setup.html')
-      return
-    }
-    S.profile=p
-    S.name=String(p.nickname||account.name||'Member').trim()
-    S.goal=goals[p.goal]
-    S.days=Math.min(7,Math.max(1,Math.round(asNumber(p.days_per_week)||3)))
-    S.metric=p.weight_unit!=='lbs'
-    if(page==='dash'||page==='nut') loadMeals()
-    if(page==='dash') {
-      await Promise.all([loadTraining(),loadProgress()])
-      updateToday()
-    }
-    if(page==='work') await loadTraining()
-    if(page==='coach') await loadMessages(0)
-    if(page==='prog') {
-      const [{progress}]=await Promise.all([request('/progress?limit=365'),loadProgress()])
-      S.weights=progress.filter(x=>asNumber(x.weight)>0).map(x=>({d:x.date,v:asNumber(x.weight),done:x.workout_done===true}))
-    }
-    draw(true)
-    loaded=true
-    $('#plus').disabled=false
-    if(page==='dash' && window.parent.fitcorePlanReadyFor===account.uid){
-      delete window.parent.fitcorePlanReadyFor
-      toast('Your weekly plan is ready.')
-    }
-    const jump = {'#fn':'fn','#wi':'wi'}[location.hash]
-    if(jump) document.getElementById(jump)?.focus()
-    if(location.hash==='#targetform' && page==='nut') {
-      $('#targetform').closest('details').open=true
-      $('#targetform input').focus()
-    }
-    if(page==='coach'&&S.messages[0].length) pg.scrollTop=pg.scrollHeight
-  } catch {
-    pg.innerHTML='<div class="canvas"><h1>Couldn’t load this page</h1><p role="alert" class="status">Check your connection and try again.</p><button data-act="retry" class="btn">Retry</button></div>'
+
+// Keep the shell, avatar and navigation mounted. Fetch into an isolated state
+// and commit only the latest request for the currently verified account.
+let navigation, queuedRoute, transition
+const shell=window.parent
+const byFile=file=>PAGES.find(([path])=>path===file)
+const currentRoute=()=>PAGES.find(([,id])=>id===page)
+function highlight(id){
+  const from=$('aside [aria-current=page]'),to=$('aside [data-page="'+id+'"]')
+  if(from===to)return
+  from?.classList.remove('on','gliding')
+  from?.removeAttribute('aria-current')
+  to.classList.toggle('on',id!=='prof')
+  to.setAttribute('aria-current','page')
+  if(matchMedia('(max-width:760px)').matches || (from?.dataset.page!=='prof' && id!=='prof'))glide(from,to)
+}
+function focusTarget(hash){
+  if(hash==='#targetform' && page==='nut') {
+    $('#targetform').closest('details').open=true
+    $('#targetform input').focus()
+  }else if((hash==='#fn' && page==='nut')||(hash==='#wi' && page==='prog')){
+    $(hash).focus()
+  }else{
+    pg.scrollTop=page==='coach'&&S.messages[0].length?pg.scrollHeight:0
+    if(!document.activeElement?.closest('aside'))pg.focus({preventScroll:true})
   }
 }
+function setAddress(route,method){
+  const url=new URL(shell.location.href)
+  url.search=''
+  url.hash=''
+  url.searchParams.set('page',route[0])
+  if(url.href!==shell.location.href)shell.history[method](null,'',url)
+  shell.document.title=document.title=(shell.FITCORE_CONFIG.preview?'Preview · ':'')+route[2]+' · Fitcore.ai'
+}
+function loading(on){
+  pg.inert=on
+  pg.toggleAttribute('data-pending',on)
+  if(on||busy)pg.setAttribute('aria-busy','true')
+  else pg.removeAttribute('aria-busy')
+  $('#plus').disabled=on||!loaded
+}
+async function navigate(route,hash='',method='pushState'){
+  if(!route||getLocalAuth()!==account)return
+  if(today!==fitcoreDay())return shell.location.reload()
+  const [,next]=route
+  closeMenu()
+  modal.close()
+  cancelHold()
+  cancelSwipe()
+  transition?.skipTransition()
+  navigation?.abort()
+  navigation=null
+  queuedRoute=null
+  root.classList.remove('instant')
+  highlight(next)
+  $('#route-error').hidden=true
+  if(loaded && next===page){
+    loading(false)
+    setAddress(route,'replaceState')
+    focusTarget(hash)
+    return
+  }
+  loading(true)
+  if(busy){
+    queuedRoute=[route,hash,method]
+    return
+  }
+  const controller=navigation=new AbortController()
+  const {signal}=controller
+  const valid=()=>!signal.aborted && shell.document.getElementById('screen')?.contentDocument===document &&
+    getLocalAuth()===account && root.hasAttribute('data-fitcore-access')
+  const state=initialState()
+  try{
+    // Setup and account switches start a new document. Within this one
+    // the verified profile is already in memory.
+    if(loaded){
+      Object.assign(state,{profile:S.profile,name:S.name,goal:S.goal,days:S.days,metric:S.metric})
+    }else{
+      const {profile}=await request('/profile/load',undefined,signal)
+      if(!valid())return
+      if(!profile || typeof profile!=='object')throw new Error('Invalid profile')
+      const p=Object.keys(profile).length?profile:read('fitcore_profile_'+account.uid)
+      if(typeof p.goal!=='string'||!Object.hasOwn(goals,p.goal)){
+        location.replace('profile-setup.html')
+        return
+      }
+      Object.assign(state,{profile:p,name:String(p.nickname||account.name||'Member').trim(),
+        goal:goals[p.goal],days:Math.min(7,Math.max(1,Math.round(asNumber(p.days_per_week)||3))),metric:p.weight_unit!=='lbs'})
+    }
+    if(next==='dash'||next==='nut')loadMeals(state)
+    if(next==='dash')await Promise.all([loadTraining(state,signal),loadProgress(state,signal)])
+    if(next==='work'){
+      if(loaded && page==='dash')Object.assign(state,{tasks:S.tasks,plan:S.plan,fav:S.fav})
+      else await loadTraining(state,signal)
+    }
+    if(next==='coach')await loadMessages(0,state,signal)
+    if(next==='prog'){
+      const [{progress}]=await Promise.all([request('/progress?limit=365',undefined,signal),loadProgress(state,signal)])
+      state.weights=progress.filter(x=>asNumber(x.weight)>0).map(x=>({d:x.date,v:asNumber(x.weight),done:x.workout_done===true}))
+    }
+    if(!valid())return
+    const swap=()=>{
+      if(!valid())return
+      const previous=currentRoute()
+      page=document.body.dataset.page=next
+      S=state
+      if(next==='dash')updateToday()
+      activeFilter=false
+      drafts={}
+      clearTimeout(timer)
+      $('.toast').classList.remove('show')
+      const entering=loaded
+      if(!entering)$('.identity .person').innerHTML=`<span class="avatar">${avatar()}</span><span class="who">${esc(S.name)}<small>${esc(S.goal)}</small></span>`
+      if(entering)root.style.setProperty('--route-shift',PAGES.indexOf(route)>PAGES.indexOf(previous)?'24px':'-24px')
+      draw(true)
+      if(entering)$('.canvas',pg).classList.add('arrived')
+      loaded=true
+      loading(false)
+      if(method)setAddress(route,method)
+      focusTarget(hash)
+      if(page==='dash' && shell.fitcorePlanReadyFor===account.uid){
+        delete shell.fitcorePlanReadyFor
+        toast('Your weekly plan is ready.')
+      }
+    }
+    if(loaded && document.startViewTransition && !reducedStats.matches && !document.hidden && !root.classList.contains('instant') && !root.classList.contains('theme-reveal')){
+      root.classList.add('changing-page')
+      const change=transition=document.startViewTransition(swap)
+      change.ready.catch(()=>{})
+      change.finished.finally(()=>{
+        if(transition===change){
+          transition=null
+          root.classList.remove('changing-page')
+        }
+      }).catch(()=>{})
+      await change.updateCallbackDone
+    }else swap()
+  }catch{
+    if(!valid())return
+    highlight(page)
+    loading(false)
+    if(loaded){
+      setAddress(currentRoute(),'replaceState')
+      const message=$('#route-error')
+      message.hidden=false
+      $('span',message).textContent='Couldn’t load '+route[2]+'.'
+      $('button',message).onclick=()=>navigate(route,hash)
+    }else{
+      pg.innerHTML='<div class="canvas"><h1>Couldn’t load this page</h1><p role="alert" class="status">Check your connection and try again.</p><button data-act="retry" class="btn">Retry</button></div>'
+    }
+  }finally{
+    if(navigation===controller)navigation=null
+  }
+}
+function onHistory(){
+  const route=byFile(new URL(shell.location.href).searchParams.get('page'))
+  if(route)navigate(route,'','replaceState')
+}
+shell.addEventListener('popstate',onHistory)
+window.addEventListener('pagehide',()=>{
+  navigation?.abort()
+  shell.removeEventListener('popstate',onHistory)
+})
+window.addEventListener('pageshow',e=>{if(e.persisted){shell.addEventListener('popstate',onHistory);onHistory()}})
 // Preserve both ends of a file name, including version and extension.
 function displayToken(s){
   const word=s.replace(/[.,!?;:)\]}”]+$/u,''),suffix=s.slice(word.length)
@@ -173,6 +302,7 @@ $('#app').outerHTML=`<aside>
   <header class="top">${logo}<span class="sp"></span>
     <button class="btn" id="plus" disabled data-act="menu" aria-expanded="false" aria-controls="menu">${ic('plus')} Log</button>
   </header>
+  <div id="route-error" role="alert" hidden><span></span> <button type="button" class="textlink">Retry</button></div>
   <main id="pg" tabindex="-1">
     <div class="canvas loading" role="status">
       <span>Opening ${PAGES.find(p=>p[1]===page)[2]}…</span>
@@ -189,15 +319,6 @@ $('#app').outerHTML=`<aside>
 <dialog id="dialog" aria-labelledby="dtitle"></dialog>`
 sidebar(window.parent.fitcoreCompact===true)
 if(page==='prof')$('.identity').setAttribute('aria-current','page')
-// Each document has its own navigation. Keep only the previous route in this tab's shell.
-const lastPage=window.parent.fitcorePreviousPage
-window.parent.fitcorePreviousPage=page
-function showNavigation(){
-  const links=$$('aside a[data-page]')
-  const from=links.find(a=>a.dataset.page===lastPage),to=links.find(a=>a.dataset.page===page)
-  if(matchMedia('(max-width:760px)').matches || (lastPage!=='prof' && page!=='prof'))glide(from,to)
-}
-window.addEventListener('load',()=>requestAnimationFrame(showNavigation),{once:true})
 const avatar=()=>esc(S.name.slice(0,1).toUpperCase())
 const pg=$('#pg'),modal=$('#dialog')
 function toast(t,kind='success'){const el=$('.toast');clearTimeout(timer);el.dataset.kind=kind;el.textContent=t;el.classList.add('show');timer=setTimeout(()=>el.classList.remove('show'),2400)}
@@ -408,7 +529,6 @@ function draw(reset=false,skip=[]){
   const oldDetails=reset?[]:$$('details',pg).map(el=>[$('summary',el).textContent,el.open])
   if(!reset)remember()
   for(const key of skip)delete drafts[key]
-  $('.identity .person').innerHTML=`<span class="avatar">${avatar()}</span><span class="who">${esc(S.name)}<small>${esc(S.goal)}</small></span>`
   pg.innerHTML=`<div class="canvas${reset?'':' ready'}">${views[page]()}</div>`
   for(const input of $$('input[id]',pg))if(input.id in drafts)input.value=drafts[input.id]
   for(const detail of $$('details',pg)){
@@ -640,22 +760,34 @@ async function run(action, control) {
   finally {
     busy=false
     pg.removeAttribute('aria-busy')
+    if(queuedRoute)navigate(...queuedRoute)
   }
 }
 
 document.addEventListener('click',event=>{
+  const link=event.target.closest('a[href]')
+  if(link && !event.defaultPrevented && event.button===0 && !event.metaKey && !event.ctrlKey &&
+      !event.shiftKey && !event.altKey && !link.target && !link.hasAttribute('download')){
+    const [file,fragment]=link.getAttribute('href').split('#')
+    const route=byFile(file)
+    if(route){
+      event.preventDefault()
+      navigate(route,fragment?'#'+fragment:'')
+      return
+    }
+  }
   const button=event.target.closest('[data-act]')
   const act=button?.dataset.act
   if(act!=='menu') closeMenu()
   if(!button) return
-  if(act==='retry') return location.reload()
+  if(act==='retry') return shell.location.reload()
   if(act==='cancel') return modal.close()
   if(act==='sb') {
     window.parent.fitcoreCompact=!root.classList.contains('nosb')
     sidebar(window.parent.fitcoreCompact,true)
     return
   }
-  if(!loaded) return
+  if(!loaded || pg.inert) return
   const {v,k,i}=button.dataset
   if(act==='menu') return toggleMenu(button)
   if(act==='leave') return supabaseSignOut().catch(()=>toast('Couldn’t sign out. Please retry.','error'))
@@ -669,6 +801,7 @@ document.addEventListener('click',event=>{
   run(async()=>{
     switch(act) {
       case 'theme': {
+        transition?.skipTransition()
         await switchTheme(button)
         await persist('fitcore_theme_v1',root.dataset.theme)
         break
@@ -732,9 +865,6 @@ document.addEventListener('click',event=>{
     }
   },button)
 })
-window.addEventListener('hashchange',()=>{
-  if(location.hash==='#fn'||location.hash==='#wi') $(location.hash)?.focus()
-})
 document.addEventListener('submit',event=>{
   event.preventDefault()
   const form=event.target
@@ -771,7 +901,7 @@ document.addEventListener('submit',event=>{
   })
 })
 document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden && fitcoreDay()!==today && !busy) location.reload()
+  if(!document.hidden && fitcoreDay()!==today && !busy) shell.location.reload()
 })
 
 // A brief tap or keyboard activation uses the confirmation dialog instead.
@@ -870,5 +1000,5 @@ document.addEventListener('focusout',layoutViewport)
 layoutViewport()
 
 
-load()
+navigate(currentRoute(),location.hash,null)
 })()

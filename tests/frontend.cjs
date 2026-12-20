@@ -153,6 +153,8 @@ async function installFixtures(context) {
             fixture.weights=[data];
             return json({status:'saved'});
           }
+          if (fixture.progressGate) await fixture.progressGate;
+          if (fixture.progressOffline) return json({}, 503);
           return json({ progress: fixture.weights });
         case '/macros': return json({ targets: null });
       }
@@ -289,6 +291,13 @@ async function exercise(context, fixture) {
   assert.equal(fixture.tasks[1].completed, false);
   await phone.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await mobile.locator('.canvas').evaluate(el => getComputedStyle(el).animationName), 'appear');
+  await phone.emulateMedia({reducedMotion:'reduce'});
+  await mobile.locator('#nav a[href="diet.html"]').click();
+  await mobile.locator('#foodform').waitFor();
+  assert.equal(new URL(phone.url()).searchParams.get('page'), 'diet.html');
+  assert.equal(await mobile.locator('#nav [aria-current=page]').getAttribute('data-page'), 'nut');
+  assert.equal(await mobile.locator('body').evaluate(() => document.getAnimations().length), 0);
+  assert.equal(await mobile.locator('#pg').evaluate(el => el.scrollWidth <= el.clientWidth), true);
   // Switch the profile goal through setup and retry a plan write using
   // the same generated text. Previously completed tasks must stay checked.
   await action('editsetup').click();
@@ -341,7 +350,59 @@ async function exercise(context, fixture) {
   await visible('[data-act=confirmMeal]');
   await page.keyboard.press('Escape');
   await visible('.meals .swr');
-  await lookup('nav a[href="progress.html"]').click();
+  // A pending route must leave the previous view visible and navigation usable.
+  // Track the actual elements so an iframe reload cannot pass this check.
+  const shellNodes = await lookup('body').evaluateHandle(() =>
+    ['#nav', '#pg', '.avatar'].map(selector => document.querySelector(selector)));
+  await lookup('body').evaluate(() => window.motionEvents.clear());
+  let release, delayed;
+  fixture.progressGate = new Promise(resolve => { release = resolve; });
+  try {
+    [delayed] = await Promise.all([
+      page.waitForRequest(request => request.method() === 'GET' && new URL(request.url()).pathname === '/progress'),
+      lookup('#nav a[href="progress.html"]').click()
+    ]);
+    await visible('#pg[aria-busy=true]');
+    assert.ok(await animated('pill-slide'));
+    assert.equal(await lookup('#nav [aria-current=page]').getAttribute('data-page'), 'prog');
+    assert.ok(await lookup('#foodform').evaluate(form =>
+      form.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })));
+    assert.equal(await lookup('#pg .loading').count(), 0);
+    await lookup('#nav a[href="coach.html"]').click();
+    await visible('#chat');
+    assert.ok(await animated('route-in'));
+  } finally {
+    release();
+    delete fixture.progressGate;
+  }
+  // An aborted request has no response. Otherwise let the late reply render
+  // before checking that it cannot replace the user's latest selection.
+  const late = await delayed.response();
+  if (late) await late.finished();
+  await lookup('#pg').evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(new URL(page.url()).searchParams.get('page'), 'coach.html');
+  assert.equal(await lookup('#nav [aria-current=page]').getAttribute('data-page'), 'coach');
+  assert.ok(await lookup('#chat').isVisible());
+  assert.equal(await lookup('#wi').count(), 0);
+  await page.goBack();
+  await visible('#foodform');
+  assert.equal(new URL(page.url()).searchParams.get('page'), 'diet.html');
+  await page.goForward();
+  await visible('#chat');
+  assert.equal(new URL(page.url()).searchParams.get('page'), 'coach.html');
+  fixture.progressOffline = true;
+  await lookup('#nav a[href="progress.html"]').press('Enter');
+  await visible('#route-error button');
+  assert.equal(new URL(page.url()).searchParams.get('page'), 'coach.html');
+  assert.ok(await lookup('#chat').isVisible());
+  assert.equal(await lookup('#nav [aria-current=page]').getAttribute('data-page'), 'coach');
+  fixture.progressOffline = false;
+  await lookup('#route-error button').click();
+  await visible('#wi');
+  assert.equal(new URL(page.url()).searchParams.get('page'), 'progress.html');
+  assert.ok(await shellNodes.evaluate(nodes => nodes.every(node => node.isConnected)));
+  await shellNodes.dispose();
   await lookup('#wi').fill('71.5');
   await lookup('#weightform button').click();
   await visible('.loglist');

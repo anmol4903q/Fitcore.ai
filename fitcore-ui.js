@@ -29,10 +29,8 @@ function glide(from,to){
   if(!a.width||!b.width||!a.height||!b.height)return
   to.style.setProperty('--from-pill',`translate(${a.left-b.left}px,${a.top-b.top}px) scale(${a.width/b.width},${a.height/b.height})`)
   to.classList.add('gliding')
-  const clear=()=>to.classList.remove('gliding')
-  to.addEventListener('animationend',clear,{once:true})
-  // A media change can cancel the animation before it sends an end event.
-  setTimeout(clear,500)
+  clearTimeout(to.glideTimer)
+  to.glideTimer=setTimeout(()=>to.classList.remove('gliding'),360)
 }
 
 let reveal

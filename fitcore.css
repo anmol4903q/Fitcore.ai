@@ -708,3 +708,33 @@ aside,.chips{isolation:isolate}
  @keyframes meal-fade{55%{opacity:1}to{opacity:0}}
  @keyframes meal-out{to{transform:translateX(-100%)}}
 }
+
+/* The sidebar and header remain live while the content pane changes. */
+.main{position:relative}
+#route-error{color:var(--bad);padding:6px var(--pad);background:var(--s)}
+#route-error button{margin-left:8px}
+#pg{overflow-x:clip}
+#pg[data-pending]{cursor:progress}
+.main:has(#pg[data-pending]) .top{position:relative}
+.main:has(#pg[data-pending]) .top::after{
+ content:"";position:absolute;top:env(safe-area-inset-top,0px);left:var(--pad);height:2px;border-radius:2px;
+ width:calc(100% - 2 * var(--pad));background:var(--a);transform-origin:left
+}
+/* Keep the old screen painted while data loads. A small progress line
+   only becomes visible when a request takes longer than a quick tap. */
+@media(prefers-reduced-motion:no-preference){
+ @keyframes route-wait{from{transform:scaleX(0)}to{transform:scaleX(.95)}}
+ .main:has(#pg[data-pending]) .top::after{animation:route-wait 4s .12s cubic-bezier(.13,.68,.23,1) both}
+ .changing-page{view-transition-name:none}
+ .changing-page #pg{view-transition-name:page-content;background:var(--bg)}
+ .changing-page::view-transition-group(page-content){animation:none;overflow:clip}
+ .changing-page::view-transition-old(page-content),.changing-page::view-transition-new(page-content){
+  mix-blend-mode:normal;animation:none
+ }
+ .changing-page::view-transition-old(page-content){animation:route-out .18s var(--ease) both;z-index:1}
+ @keyframes route-out{to{opacity:0;transform:translateX(calc(-.5 * var(--route-shift)))}}
+ .canvas.arrived{animation:route-in .34s var(--ease)}
+ @keyframes route-in{from{transform:translateX(var(--route-shift));opacity:.76}}
+ .canvas.arrived:not(.ready) .home>.card{animation-name:route-card}
+ @keyframes route-card{from{transform:translateY(6px)}}
+}
