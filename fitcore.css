@@ -732,9 +732,12 @@ aside,.chips{isolation:isolate}
   mix-blend-mode:normal;animation:none
  }
  .changing-page::view-transition-old(page-content){animation:route-out .18s var(--ease) both;z-index:1}
+ /* Slide the snapshot, keeping the live pane within the phone viewport. */
+ .changing-page::view-transition-new(page-content){animation:route-slide .32s var(--ease) both}
+ @keyframes route-slide{from{transform:translateX(var(--route-shift))}}
  @keyframes route-out{to{opacity:0;transform:translateX(calc(-.5 * var(--route-shift)))}}
  .canvas.arrived{animation:route-in .34s var(--ease)}
- @keyframes route-in{from{transform:translateX(var(--route-shift));opacity:.76}}
+ @keyframes route-in{from{transform:translateY(8px);opacity:.76}}
  .canvas.arrived:not(.ready) .home>.card{animation-name:route-card}
  @keyframes route-card{from{transform:translateY(6px)}}
 }

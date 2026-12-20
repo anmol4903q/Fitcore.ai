@@ -401,6 +401,7 @@ async function exercise(context, fixture) {
   await lookup('#route-error button').click();
   await visible('#wi');
   assert.equal(new URL(page.url()).searchParams.get('page'), 'progress.html');
+  assert.ok(await lookup('#pg').evaluate(el => el.scrollWidth <= el.clientWidth));
   assert.ok(await shellNodes.evaluate(nodes => nodes.every(node => node.isConnected)));
   await shellNodes.dispose();
   await lookup('#wi').fill('71.5');
