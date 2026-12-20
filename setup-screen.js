@@ -229,5 +229,11 @@
     }
   }
 
-  load();
+  // Keep the shell loader up until the form or its retry action is ready.
+  const loading = byId('loading');
+  loading.setAttribute('data-starting', '');
+  load().finally(() => {
+    loading.removeAttribute('data-starting');
+    window.parent.fitcoreScreenReady(document);
+  });
 })();

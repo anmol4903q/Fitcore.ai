@@ -73,7 +73,7 @@ function syntheticSDK() {
 async function installFixtures(context) {
   const sdk = '(' + syntheticSDK.toString() + ')()';
   const digest = 'sha384-' + createHash('sha384').update(sdk).digest('base64');
-  const [, sdkURL, pin] = shell.match(/<script src="(https:[^"]+supabase-js[^"]+)"[^>]*integrity="([^"]+)"/);
+  const [, sdkURL, pin] = shell.match(/<script\b[^>]*src="(https:[^"]+supabase-js[^"]+)"[^>]*integrity="([^"]+)"/);
   const state = new Map();
   const fixture = { state, taskWrites: [], errors: [], authorizations: 0, weights: [], moods: [], journal: [],
     plan:null, generations: 0, planWrites:0, profile: {}, saves: 0, tasks: [
@@ -145,7 +145,7 @@ async function installFixtures(context) {
       if (file === 'favicon.ico') return route.fulfill({ status: 204 });
       if (file === 'public-config.json') return json({ ...config, googleEnabled: !fixture.googleOffline });
       if (file === 'app.html') return route.fulfill({ body: shell.replaceAll(pin, digest), contentType: 'text/html' });
-      if (/^[\w.-]+\.(html|css|js|json|png)$/.test(file)) return route.fulfill({ path: path.join(root, file) });
+      if (/^[\w.-]+\.(html|css|js|json|png|gif|svg)$/.test(file)) return route.fulfill({ path: path.join(root, file) });
     }
     if (url.origin === config.backendUrl) {
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
@@ -156,7 +156,9 @@ async function installFixtures(context) {
       const data = request.postDataJSON();
       switch (url.pathname) {
         case '/user/sync': return json({ status: 'ok' });
-        case '/profile/load': return json({ profile: fixture.profile });
+        case '/profile/load':
+          if (fixture.profileGate) await fixture.profileGate;
+          return json({ profile: fixture.profile });
         case '/profile/save':
           if (++fixture.saves === 1) return json({ error: 'Test save failure' }, 503);
           fixture.profile = data.profile;
@@ -218,6 +220,58 @@ async function installFixtures(context) {
     return route.abort('blockedbyclient');
   });
   return fixture;
+}
+
+async function exerciseLoader(context) {
+  for (const colorScheme of ['light', 'dark']) {
+    const page = await context.newPage();
+    await page.emulateMedia({ colorScheme, reducedMotion: 'no-preference' });
+    if (colorScheme === 'dark') await page.setViewportSize({ width: 320, height: 670 });
+    // Hold the actual startup request so even a fast local run sees the first paint.
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const configURL = base + 'public-config.json';
+    await page.route(configURL, async route => {
+      await gate;
+      if (colorScheme === 'dark') return route.fulfill({ status: 503, json: {} });
+      return route.fulfill({ json: config });
+    }, { times: 1 });
+    const loader = page.locator('#loader');
+    try {
+      await Promise.all([
+        page.waitForRequest(configURL),
+        page.goto(base + 'app.html', { waitUntil: 'domcontentloaded' })
+      ]);
+      await page.getByRole('status', { name: 'Loading Fitcore' }).waitFor();
+      assert.equal((await loader.innerText()).trim(), '');
+      assert.doesNotMatch(await page.locator('body').innerText(), /Opening Fitcore/i);
+      const image = loader.locator('img:visible');
+      await image.waitFor();
+      const src = await image.evaluate(async img => {
+        await img.decode();
+        return img.currentSrc;
+      });
+      assert.equal(path.basename(new URL(src).pathname), 'loader-' + colorScheme + '.gif');
+      const box = await image.boundingBox();
+      const { width, height } = page.viewportSize();
+      assert.ok(box.width > 0 && box.height > 0 && box.width <= width && box.height <= height);
+      assert.ok(Math.abs(box.x + box.width / 2 - width / 2) <= 1);
+      assert.ok(Math.abs(box.y + box.height / 2 - height / 2) <= 1);
+    } finally {
+      release();
+    }
+    if (colorScheme === 'dark') {
+      await page.locator('#retry').waitFor();
+      assert.ok(await loader.isHidden());
+      await page.locator('#status').waitFor();
+      assert.ok((await page.locator('#status').innerText()).trim());
+      await page.locator('#retry').click();
+    }
+    await page.frameLocator('#screen').locator('[data-act=google]').waitFor();
+    await loader.waitFor({ state: 'hidden' });
+    assert.ok(await page.locator('#retry').isHidden());
+    await page.close();
+  }
 }
 
 async function exercise(context, fixture) {
@@ -284,9 +338,9 @@ async function exercise(context, fixture) {
   assert.equal(await action('menu').getAttribute('aria-expanded'), 'false');
   await action('sb').click();
   assert.equal(await lookup('.main').evaluate(el => getComputedStyle(el).animationName), 'reposition');
-  await visible('.top a.logo svg');
+  await visible('.top a.logo img.brand-light');
   assert.ok(await action('menu').evaluate(el => el.getBoundingClientRect().right <= innerWidth));
-  assert.match(await lookup('.top a.logo').textContent(), /fitcore/i);
+  assert.equal(await lookup('.top a.logo img:visible').getAttribute('alt'), 'FitCore');
   assert.equal(await lookup('a.logo:visible').count(), 1);
   await lookup('nav a[href="workout.html"]').click();
   await visible('.plan-controls [data-act=editgoal]');
@@ -321,8 +375,24 @@ async function exercise(context, fixture) {
     assert.ok(await animated('theme-circle'));
   }
   await page.evaluate(() => window.FitcoreStorage.flush());
-  await page.reload();
+  // On this light device the account has a dark theme. Keep loading through the profile fetch.
+  let resumeProfile;
+  fixture.profileGate = new Promise(resolve => { resumeProfile = resolve; });
+  try {
+    await Promise.all([
+      page.waitForRequest(r => r.method() === 'GET' && new URL(r.url()).pathname === '/profile/load'),
+      page.reload({waitUntil:'domcontentloaded'})
+    ]);
+    const img = page.locator('#loader img');
+    await img.waitFor();
+    assert.ok(await page.locator('#screen').isHidden());
+    assert.equal(await img.evaluate(async el => { await el.decode(); return el.currentSrc; }), base+'loader-dark.gif');
+  } finally {
+    resumeProfile();
+    delete fixture.profileGate;
+  }
   await action('theme').waitFor();
+  assert.ok(await page.locator('#loader').isHidden());
   assert.equal(await action('theme').getAttribute('aria-checked'), 'true');
   assert.equal(await page.evaluate(() => localStorage.length), 1, 'Only session credentials belong in browser storage');
 
@@ -333,8 +403,9 @@ async function exercise(context, fixture) {
   await phone.goto(base + 'workout.html');
   const mobile = phone.frameLocator('#screen');
   await mobile.locator('html[data-theme=dark] .plan-controls [data-act=editgoal]').waitFor();
-  await mobile.locator('.top a.logo svg').waitFor();
-  assert.match(await mobile.locator('.top a.logo').textContent(), /fitcore/i);
+  await mobile.locator('.top a.logo img.brand-dark').waitFor();
+  assert.equal(await phone.locator('#loader img').evaluate(img => img.currentSrc), base+'logo.png');
+  assert.equal(await mobile.locator('.top a.logo img:visible').getAttribute('alt'), 'FitCore');
   const mark = await mobile.locator('.top a.logo').boundingBox();
   assert.ok(mark.x >= 0 && mark.x < 48 && mark.y >= 0 && mark.y < 72);
   assert.equal(await mobile.locator('#pg').evaluate(el => el.scrollWidth <= el.clientWidth), true);
@@ -675,9 +746,10 @@ async function exercise(context, fixture) {
     context.setDefaultTimeout(8000);
     const fixture = await installFixtures(context);
     try {
+      await exerciseLoader(context);
       await exercise(context, fixture);
       assert.deepEqual(fixture.errors, []);
-      console.log('Offline sign-in, profile, workouts, nutrition, water, progress, Wellness, theme and mobile checks passed.');
+      console.log('Offline loading, sign-in, profile, workouts, nutrition, water, progress, Wellness, theme and mobile checks passed.');
     } catch (error) {
       console.error(fixture.errors);
       for (const tab of context.pages()) {

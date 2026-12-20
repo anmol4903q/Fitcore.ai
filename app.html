@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-qcaxZqsPFAdRblJsw69jqIXW1WD7ixULbuEreUT0d1xGdLu+ThYzi6Iob4K4door' 'sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ' 'sha384-2bIOGpcAvPKtZWqWnCNIt7ww6nns157+wrEACnBKoA3VJjnz6K4opaErgkT6j/VT'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-qcaxZqsPFAdRblJsw69jqIXW1WD7ixULbuEreUT0d1xGdLu+ThYzi6Iob4K4door' 'sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ' 'sha384-X72AddqgNkVNAJYMrvHPsl9Ekxb9+kWgF9xr/68eFx62DkifiEfZYYAsRb/x7I0h'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="logo.png">
@@ -30,24 +30,39 @@
 <meta name="twitter:image:alt" content="Fitcore.ai. Your fitness dashboard. Plan workouts, log meals and track your progress.">
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; color: #142035; background: #f4f7ff; font: 16px/1.5 system-ui,sans-serif; }
-    #status { padding: 2rem; }
+    :root { color-scheme: light; --paper: #fff; --ink: #0e1d3c; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme]) { color-scheme: dark; --paper: #0a162a; --ink: #f0f5ff; }
+    }
+    :root[data-theme=dark] { color-scheme: dark; --paper: #0a162a; --ink: #f0f5ff; }
+    body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.5 system-ui,sans-serif; }
+    #loader:not([hidden]) { display: grid; place-items: center; position: fixed; inset: 0; height: 100svh; }
+    #loader img { display: block; width: clamp(112px,min(31vw,50svh),184px); max-width: 85vmin; height: auto; }
+    @media (prefers-reduced-motion: reduce) { #loader img { width: 96px; border-radius: 20px; } }
+    #status { margin: 0; padding: 2rem 2rem 1rem; max-width: 40rem; }
+    #retry { margin-inline: 2rem; min-height: 44px; padding-inline: 1rem; }
     #screen { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
-    @media (prefers-color-scheme: dark) { body { background: #0b1220; color: #f0f5ff; } }
     #sync-alert { position: fixed; z-index: 1; bottom: 1rem; left: 1rem; padding: .7rem 1rem; background: #fff5d9; color: #35290c; border: 1px solid #8e7133; }
     button { font: inherit; cursor: pointer; }
   </style>
   <script>window.FitcoreShell = true;</script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" crossorigin="anonymous" integrity="sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ"></script>
-  <script src="account-state.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" crossorigin="anonymous" integrity="sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ"></script>
+  <script defer src="account-state.js"></script>
 </head>
 <body>
-  <div id="status" role="status">Opening Fitcore…</div>
+  <div id="loader" role="status" aria-label="Loading Fitcore">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="logo.png">
+      <source id="dark-loader" media="(prefers-color-scheme: dark)" srcset="loader-dark.gif">
+      <img src="loader-light.gif" alt="" width="236" height="236" fetchpriority="high">
+    </picture>
+  </div>
+  <p id="status" role="alert" hidden></p>
   <button id="retry" type="button" hidden>Try again</button>
   <iframe id="screen" title="Fitcore" hidden referrerpolicy="no-referrer"></iframe>
   <div id="sync-alert" role="alert" hidden>Some changes haven’t been saved. <button type="button">Retry save</button></div>
-  <noscript>Enable JavaScript to sign in to Fitcore.</noscript>
-  <script>
+  <noscript><style>#loader { display: none !important; }</style>Enable JavaScript to sign in to Fitcore.</noscript>
+  <script type="module">
     if (window.top !== window.self) {
       document.body.replaceChildren('Open Fitcore directly in its own tab.');
       throw new Error('Embedded sign-in is disabled.');
@@ -77,24 +92,47 @@
       return next;
     };
     const frame = document.getElementById('screen');
+    const loader = document.getElementById('loader');
+    const darkSource = document.getElementById('dark-loader');
     const statusText = document.getElementById('status');
     const retry = document.getElementById('retry');
     const saveAlert = document.getElementById('sync-alert');
     window.addEventListener('fitcore-save-status', event => { saveAlert.hidden = !event.detail.failed; });
     saveAlert.querySelector('button').onclick = () => FitcoreStorage.flush().catch(() => {});
     retry.onclick = () => location.reload();
-    function mount(page) {
+    function loadingTheme() {
+      // The first paint follows the device. The account preference is available after verification.
+      const theme = window.FitcoreStorage.forPage().getItem('fitcore_theme_v1');
+      if (theme === 'dark' || theme === 'light') {
+        document.documentElement.dataset.theme = theme;
+        darkSource.media = theme === 'dark' ? 'all' : 'not all';
+      } else {
+        delete document.documentElement.dataset.theme;
+        darkSource.media = '(prefers-color-scheme: dark)';
+      }
+    }
+    function showLoader() {
+      loadingTheme();
       frame.hidden = true;
-      frame.src = page;
-      statusText.hidden = false;
-      statusText.textContent = 'Opening Fitcore…';
+      loader.hidden = false;
+      statusText.hidden = true;
       retry.hidden = true;
     }
+    function mount(page) {
+      showLoader();
+      frame.src = page;
+    }
+    // A signed-in frame can finish parsing before the first screen has its data.
+    window.fitcoreScreenReady = doc => {
+      if (doc !== frame.contentDocument || !doc.documentElement.hasAttribute('data-fitcore-access')) return;
+      frame.hidden = false;
+      loader.hidden = true;
+    };
     frame.addEventListener('load', () => {
       const page = frame.contentWindow.location.pathname.split('/').pop();
       if (!pages.has(page)) return;
-      frame.hidden = false;
-      statusText.hidden = true;
+      if (frame.contentDocument.querySelector('[data-starting]')) showLoader();
+      else window.fitcoreScreenReady(frame.contentDocument);
       document.title = frame.contentDocument.title;
       const url = new URL(location.href);
       url.search = '';
@@ -126,6 +164,8 @@
           return;
         }
         frame.hidden = true;
+        loader.hidden = true;
+        statusText.hidden = false;
         statusText.textContent = error.message || 'Fitcore could not connect. Please try again.';
         retry.hidden = false;
       }

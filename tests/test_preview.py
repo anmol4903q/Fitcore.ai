@@ -68,6 +68,16 @@ class PreviewTests(unittest.TestCase):
                 self.assertNotIn("fitcore-backend-ib8k", text)
                 self.assertNotIn(self.env["GROQ_API_KEY"], text)
                 self.assertIn("noindex", response.headers["X-Robots-Tag"])
+                self.assertIn('<link rel="icon" href="logo.png">', text)
+            for asset in ["logo.png", "fitcore-light.png", "fitcore-dark.png",
+                          "loader-dark.gif", "loader-light.gif", "Fitcore-Preview.png"]:
+                response = client.get("/" + asset)
+                try:
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.mimetype, "image/" + asset.split(".")[-1])
+                    self.assertIn(response.data[:4], [b"GIF8", b"\x89PNG"])
+                finally:
+                    response.close()
             for path in ["app.py", "preview.py", "schema.sql", "tests/test_sessions.py", ".git/config", ".env"]:
                 self.assertEqual(client.get("/" + path).status_code, 404)
             self.assertEqual(client.get("/api/profile/load").status_code, 401)

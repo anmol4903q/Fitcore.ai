@@ -17,7 +17,7 @@ Object.assign(IC,{
   undo:'M4 10a8 8 0 1 1 1 8M4 4v6h6', time:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l3 2'
 })
 
-const mark='<svg width="25" height="25" viewBox="0 0 26 26" aria-hidden="true"><path fill="currentColor" d="M5 3h21l-3 6H2zm-3 9h18l-3 5H8l-3 7H0z"/></svg>FITCORE<b>.AI</b>'
+const mark='<img class="brand-light" src="fitcore-light.png" alt="FitCore" width="436" height="108"><img class="brand-dark" src="fitcore-dark.png" alt="FitCore" width="436" height="108">'
 const goals={bulk:'Build muscle',cut:'Lose fat',maintain:'Stay fit',strength:'Build strength',endurance:'Improve endurance'}
 const allowMotion=()=>!reduce.matches&&!root.classList.contains('instant')&&!document.hidden
 

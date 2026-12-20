@@ -70,9 +70,10 @@ h1:focus-visible{outline-offset:4px;border-radius:4px}
 aside{width:220px;flex:none;border-right:1px solid var(--b);padding:18px 24px;display:flex;flex-direction:column;gap:32px;overflow-y:auto;scrollbar-width:thin}
 .ah,.identity,.person,.logo{display:flex;align-items:center}
 .ah{justify-content:space-between}
-.logo{font-weight:830;letter-spacing:.035em;font-size:var(--lead);white-space:nowrap}
-.logo b,.logo svg{color:var(--a);font-weight:830}
-.logo svg{margin-right:8px;flex:none}
+.logo{flex:none}
+.logo img{display:block;width:116px;height:auto}
+.logo .brand-dark,:root[data-theme=dark] .logo .brand-light,.brand-side .logo .brand-light{display:none}
+:root[data-theme=dark] .logo .brand-dark,.brand-side .logo .brand-dark{display:block}
 .ah .ib{margin-right:-10px}
 .seg{display:flex;gap:3px}
 nav.seg{flex-direction:column;gap:5px;margin-inline:-11px}
@@ -215,8 +216,7 @@ p.fine{margin-top:12px}
 .gateway #pg{padding:0}
 .access{display:grid;grid-template-columns:45% 55%;min-height:100%}
 .brand-side{position:relative;isolation:isolate;display:flex;flex-direction:column;overflow:hidden;color:#fff;background:#0a1d49;margin:18px;border-radius:22px;padding:clamp(34px,4.3vw,86px)}
-.brand-side .logo{color:white}
-.brand-side .logo svg,.brand-side .logo b{color:#90adff}
+.brand-side .logo img{width:clamp(132px,12vw,168px)}
 .headline{font-size:var(--display);font-weight:650;letter-spacing:-.055em;line-height:1.02;margin-top:clamp(55px,9svh,120px)}
 .headline em{font-style:normal;color:#9fb9ff}
 .track{position:absolute;width:123%;height:82%;bottom:-10%;right:-13%;transform:rotate(-4deg);z-index:-1}
@@ -458,7 +458,7 @@ html:not([data-fitcore-access]){visibility:hidden}
 @media(max-width:760px){
  .plan-actions .pbtn{min-width:auto;width:auto;padding-inline:13px}
  .plan-controls .goal{padding:0 12px}
- .top .logo{font-size:var(--body)}
+ .top .logo img{width:108px}
 }
 @media(prefers-reduced-motion:no-preference){
  @keyframes appear{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -564,15 +564,10 @@ aside,.chips{isolation:isolate}
  .ah .ib{flex-shrink:0}
 }
 
-/* Leave a text status available to screen readers and slow connections. */
-.loading{color:var(--m)}
-.placeholders{margin-top:20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
-.placeholders i{display:block;min-height:clamp(110px,20svh,200px);background:var(--s);border-radius:16px}
-.placeholders i:first-child{grid-column:1/-1}
-.placeholders i,.bub.skel{position:relative;overflow:hidden;isolation:isolate}
-.bub.skel{width:min(240px,65%);color:var(--m)}
+/* Keep the coach typing indicator readable between replies. */
+.bub.skel{position:relative;overflow:hidden;isolation:isolate;width:min(240px,65%);color:var(--m)}
 @media(prefers-reduced-motion:no-preference){
- .placeholders i::after,.bub.skel::after{
+ .bub.skel::after{
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;transform:translateX(-100%);
   background:linear-gradient(110deg,transparent 8%,color-mix(in srgb,var(--s2) 14%,transparent) 22%,color-mix(in srgb,var(--s2) 66%,transparent) 39%,var(--s2),color-mix(in srgb,var(--s2) 66%,transparent) 61%,color-mix(in srgb,var(--s2) 14%,transparent) 78%,transparent 92%);
   animation:shimmer 1.35s .12s ease-in-out infinite

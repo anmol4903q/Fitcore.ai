@@ -127,6 +127,11 @@ function setAddress(route,method){
   if(url.href!==shell.location.href)shell.history[method](null,'',url)
   shell.document.title=document.title=(shell.FITCORE_CONFIG.preview?'Preview · ':'')+route[2]+' · Fitcore.ai'
 }
+function firstScreenReady(){
+  if(!pg.hasAttribute('data-starting'))return
+  pg.removeAttribute('data-starting')
+  shell.fitcoreScreenReady(document)
+}
 function loading(on){
   pg.inert=on
   pg.toggleAttribute('data-pending',on)
@@ -214,8 +219,10 @@ async function navigate(route,hash='',method='pushState'){
       if(entering)$('.canvas',pg).classList.add('arrived')
       loaded=true
       loading(false)
+      firstScreenReady()
       if(method)setAddress(route,method)
-      focusTarget(hash)
+      if(entering||hash)focusTarget(hash)
+      else if(page==='coach'&&S.messages[0].length)pg.scrollTop=pg.scrollHeight
       if(bookmark)openWellness()
       if(page==='dash' && shell.fitcorePlanReadyFor===account.uid){
         delete shell.fitcorePlanReadyFor
@@ -245,6 +252,7 @@ async function navigate(route,hash='',method='pushState'){
       $('span',message).textContent='Couldn’t load '+route[2]+'.'
       $('button',message).onclick=()=>navigate(route,hash)
     }else{
+      firstScreenReady()
       pg.innerHTML='<div class="canvas"><h1>Couldn’t load this page</h1><p role="alert" class="status">Check your connection and try again.</p><button data-act="retry" class="btn">Retry</button></div>'
     }
   }finally{
@@ -308,12 +316,7 @@ $('#app').outerHTML=`<aside>
     <button class="btn" id="plus" disabled data-act="menu" aria-expanded="false" aria-controls="menu">${ic('plus')} Log</button>
   </header>
   <div id="route-error" role="alert" hidden><span></span> <button type="button" class="textlink">Retry</button></div>
-  <main id="pg" tabindex="-1">
-    <div class="canvas loading" role="status">
-      <span>Opening ${PAGES.find(p=>p[1]===page)[2]}…</span>
-      <div class="placeholders" aria-hidden="true"><i></i><i></i><i></i></div>
-    </div>
-  </main>
+  <main id="pg" tabindex="-1" data-starting></main>
 </section>
 <div class="menu" id="menu" inert>
   <button data-act="mw">${ic('water')} Add a glass of water</button>
