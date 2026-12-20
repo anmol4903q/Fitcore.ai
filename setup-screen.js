@@ -32,6 +32,8 @@
   button('retryplan').addEventListener('click', createPlan);
 
   function show(id) {
+    const goingBack = id === 'about' && !byId('training').hidden;
+    byId('about').classList.toggle('step-back', goingBack);
     for (const section of document.querySelectorAll('.setup-entry')) section.hidden = section.id !== id;
     byId('pg').scrollTop = 0;
     byId(id).querySelector('h1')?.focus({ preventScroll: true });
@@ -173,6 +175,7 @@
     setBusy(true);
     const submit = event.submitter || button('applysetup');
     submit.textContent = 'Saving…';
+    submit.setAttribute('aria-busy', 'true');
     try {
       const response = await fitcoreFetch(BACKEND + '/profile/save', {
         method: 'POST',
@@ -184,6 +187,7 @@
       await window.parent.FitcoreStorage.flush();
     } catch {
       error.textContent = 'Could not finish saving your profile. Your choices are still here.';
+      submit.removeAttribute('aria-busy');
       submit.textContent = saveOnly ? 'Retry without AI' : 'Retry save';
       setBusy(false);
       submit.focus();
@@ -206,11 +210,14 @@
     try {
       // Keep a valid result through save retries without repeating the AI request.
       pendingPlan ??= await FitcorePlans.generate(original);
+      status.textContent = 'Saving your training plan…';
       if (!planSaved) {
         await saveWorkoutPlan(pendingPlan.plan, pendingPlan.raw);
         planSaved = true;
       }
       await window.parent.FitcoreStorage.flush();
+      // Carry the confirmation to the dashboard without delaying navigation.
+      window.parent.fitcorePlanReadyFor = identity.uid;
       location.replace('index.html');
     } catch {
       status.textContent = pendingPlan

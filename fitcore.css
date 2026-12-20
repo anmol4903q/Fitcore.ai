@@ -423,10 +423,8 @@ body.keyboard #coachform{padding-block:9px max(6px,env(safe-area-inset-bottom))}
 body.keyboard .toast{bottom:12px}
 /* Short compositor transitions on the whole group. No idle loops. */
 @media(prefers-reduced-motion:no-preference){
- .toast:not(.show){transition:opacity .16s var(--ease)}
  .swr:not(.drag) .swi,.sw i{transition:transform .16s var(--ease)}
  .heart:active svg,.btn:active:not(:disabled){opacity:.9}
- .pbtn.load .fill{transition:transform .5s var(--ease);transform:scaleX(1)}
 }
 @media(forced-colors:active){
  :focus-visible{outline:3px solid Highlight}
@@ -475,7 +473,6 @@ html:not([data-fitcore-access]){visibility:hidden}
  .toast.show{animation:notify-in .2s var(--ease)}
  .today .swi input.just-checked{animation:tick-in .22s var(--ease)}
  @keyframes tick-in{from{transform:scale(.82)}70%{transform:scale(1.1)}}
- .seg a.on .ic{animation:tick-in .28s var(--ease)}
  .canvas:not(.ready) .bub:last-child, .new-topic .bub:last-child{animation:none}
  aside .who,aside .long,.top .logo,details[open]>*:not(summary){animation:reveal .2s var(--ease)}
  .bar i{transform-origin:left}
@@ -488,7 +485,6 @@ html:not([data-fitcore-access]){visibility:hidden}
   transition:transform .17s var(--ease),background-color .2s var(--ease),color .2s var(--ease),border-color .2s var(--ease)
  }
  .pbtn:active:not(:disabled),.heart:active svg,.seg button:active{transform:scale(.96)}
- .sw i{transition:transform .23s var(--ease),background-color .2s var(--ease)}
  .btn:active:not(:disabled),.ib:active:not(:disabled){transform:scale(.98)}
 }
 
@@ -500,8 +496,7 @@ html:not([data-fitcore-access]){visibility:hidden}
 @media(max-width:760px){.training .today form{width:100%}}
 .canvas.ready{animation:none}
 @media(prefers-reduced-motion:no-preference){
- .nosb aside nav,.nosb .person{animation:reveal .17s var(--ease)}
- .bub:last-child,.menu.open{animation:appear .18s var(--ease)}
+ .nosb .person{animation:reveal .17s var(--ease)}
 }
 
 .setup-units>.pickgroup{flex:1}
@@ -519,8 +514,197 @@ html:not([data-fitcore-access]){visibility:hidden}
  .plan-controls .goal .ic{display:none}
  .plan-controls .goal,.plan-actions .pbtn{padding:0 10px}
 }
+
+/* One moving highlight for the sidebar, bottom tabs and segmented controls. */
+aside,.chips{isolation:isolate}
+.gliding{position:relative}
+@media(prefers-reduced-motion:no-preference){
+ :root:not(.instant) .seg .on.gliding,:root:not(.instant) .identity.gliding[aria-current=page]{
+  background:transparent;transition:none;animation:pill-ink .34s var(--ease)
+ }
+ :root:not(.instant) .gliding::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;
+  background:var(--a);transform-origin:0 0;animation:pill-slide .34s cubic-bezier(.24,.88,.34,1.07)
+ }
+ @keyframes pill-slide{from{transform:var(--from-pill)}to{transform:none}}
+ @keyframes pill-ink{0%,12%{color:var(--m)}55%,100%{color:var(--ak)}}
+ .menu{transition:opacity .14s var(--ease),transform .22s var(--ease),visibility 0s .22s}
+ .menu[inert]{display:block;visibility:hidden;opacity:0;transform:scale(.92);pointer-events:none}
+ .menu.open{opacity:1;visibility:visible;transform:none;transition-delay:0s;animation:menu-rise .26s cubic-bezier(.21,.95,.35,1.18)}
+ @keyframes menu-rise{from{transform:scale(.86);opacity:0}}
+ #plus .ic{transition:transform .24s var(--ease)}
+ #plus[aria-expanded=true] .ic{transform:rotate(45deg)}
+ .toast{transition:opacity .18s var(--ease),transform .18s var(--ease)}
+ .toast:not(.show){opacity:0;transform:translate(-50%,8px)}
+ .canvas.ready .bub.incoming,.canvas.ready .bub.skel{animation:appear .25s var(--ease)}
+ .btn,.pbtn,.ib,.sug button,.pick button{transition:transform .17s var(--ease),opacity .17s var(--ease),background-color .2s var(--ease),color .2s var(--ease),border-color .2s var(--ease)}
+ .sug button:active,.google:active:not(:disabled){transform:scale(.97)}
+ .sw i{transition:transform .36s cubic-bezier(.3,1.42,.42,1),background-color .2s var(--ease)}
+ .sw:active i{transform:translateX(3px) scale(1.26,.87)}
+ .sw.on:active i{transform:translateX(19px) scale(1.26,.87)}
+ .theme-reveal *,.theme-reveal .sw::before{transition:none!important}
+ .theme-reveal .sw i{view-transition-name:theme-thumb}
+ .theme-reveal::view-transition-group(theme-thumb){animation-duration:.38s;animation-timing-function:cubic-bezier(.3,1.42,.42,1)}
+ .theme-reveal::view-transition-old(theme-thumb),.theme-reveal::view-transition-new(theme-thumb){animation-duration:.16s}
+ .theme-reveal::view-transition-old(root),.theme-reveal::view-transition-new(root){mix-blend-mode:normal;animation:none}
+ .theme-reveal::view-transition-new(root){animation:theme-circle .62s cubic-bezier(.54,0,.2,1)}
+ @keyframes theme-circle{from{clip-path:circle(0 at var(--origin))}to{clip-path:circle(var(--radius) at var(--origin))}}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ :is(.btn,.ib,.pbtn,.sug button,.google):not(:disabled,:active):hover{transform:translateY(-1px)}
+}
 @media(min-width:761px) and (min-height:631px) and (prefers-reduced-motion:no-preference){
- @keyframes reposition{from{transform:translateX(var(--offset));opacity:.82}to{transform:translateX(0);opacity:1}}
- .main.shifting{--offset:-22px;animation:reposition .29s var(--ease)}
- .nosb .main.shifting{--offset:22px}
+ /* Resize the rail in the layout so both edges of the content stay visible. */
+ @keyframes reposition{from{opacity:.9}to{opacity:1}}
+ .main.shifting{animation:reposition .32s var(--ease)}
+ body:has(.main.shifting) aside{
+  overflow-x:hidden;transition:width .32s var(--ease),padding-inline .32s var(--ease)
+ }
+ body:has(.main.shifting) .ah .ib{animation:reveal .24s var(--ease)}
+ .ah .ib{flex-shrink:0}
+}
+
+/* Leave a text status available to screen readers and slow connections. */
+.loading{color:var(--m)}
+.placeholders{margin-top:20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+.placeholders i{display:block;min-height:clamp(110px,20svh,200px);background:var(--s);border-radius:16px}
+.placeholders i:first-child{grid-column:1/-1}
+.placeholders i,.bub.skel{position:relative;overflow:hidden;isolation:isolate}
+.bub.skel{width:min(240px,65%);color:var(--m)}
+@media(prefers-reduced-motion:no-preference){
+ .placeholders i::after,.bub.skel::after{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;transform:translateX(-100%);
+  background:linear-gradient(110deg,transparent 8%,color-mix(in srgb,var(--s2) 14%,transparent) 22%,color-mix(in srgb,var(--s2) 66%,transparent) 39%,var(--s2),color-mix(in srgb,var(--s2) 66%,transparent) 61%,color-mix(in srgb,var(--s2) 14%,transparent) 78%,transparent 92%);
+  animation:shimmer 1.35s .12s ease-in-out infinite
+ }
+ @keyframes shimmer{to{transform:translateX(100%)}}
+}
+.preferences{align-self:start}
+.preferences summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:44px;color:var(--m);font-weight:600}
+.preferences summary::-webkit-details-marker{display:none}
+.preferences summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin-right:8px}
+.preferences[open] summary::after{transform:rotate(45deg)}
+@media(prefers-reduced-motion:no-preference){
+ .preferences summary::after{transition:transform .23s var(--ease)}
+ @supports (interpolate-size:allow-keywords) and selector(::details-content){
+  .preferences{interpolate-size:allow-keywords}
+  .preferences::details-content{block-size:0;overflow:clip;opacity:0;transition:block-size .28s var(--ease),opacity .2s var(--ease),content-visibility .28s allow-discrete}
+  .preferences[open]::details-content{block-size:auto;opacity:1}
+  .preferences[open]>*:not(summary){animation:none}
+ }
+}
+
+/* Loading uses a travelling segment, never a guessed completion percentage.
+   Keep the full button hit area and the current operation visible. */
+.setup-track{height:5px;border-radius:6px;overflow:hidden;background:var(--s2)}
+.setup-track:has(+ div:not([hidden])){display:none}
+.setup-track::after{content:"";display:block;height:100%;background:var(--a);border-radius:inherit}
+.pbtn.load{opacity:1;cursor:progress;background:transparent;color:var(--a)}
+.pbtn.load .lbl{transform:translateY(-5px)}
+.pbtn.load::before,.pbtn.load .fill{
+ position:absolute;content:"";inset:auto 0 3px;height:5px;border-radius:5px;background:var(--s2)
+}
+.pbtn.load .fill,.setup-track::after{width:42%;transform:translateX(69%);transition:none}
+.pbtn.load .fill{z-index:0;opacity:1;background:var(--a)}
+.pbtn:has(.plan-confirmed) .lbl{opacity:0}
+.pbtn .plan-confirmed{
+ position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+ gap:5px;background:var(--good);color:var(--bg);pointer-events:none
+}
+.plan-confirmed .ic{width:16px;height:16px;stroke-width:2.4}
+@media(prefers-reduced-motion:no-preference){
+ /* Keep the brand and title together, then introduce the action. */
+ .access .logo,.access .headline,.access .google{animation:appear .32s var(--ease) backwards}
+ .access .headline{animation-delay:.05s}
+ .access .entry{animation-delay:.08s;animation-fill-mode:backwards}
+ .access .google{animation-delay:.16s}
+ .access :is(.entry:focus-within,.google:focus-visible){animation-delay:0s;animation-duration:0s}
+ .setup-screen #training,.setup-screen #about.step-back{--slide:12px;animation:slide-in .28s var(--ease)}
+ .setup-screen #about.step-back{--slide:-12px}
+ #training .bar i{--from:.5;animation:setup-progress .36s var(--ease)}
+ #about.step-back .bar i{--from:2;animation:setup-progress .32s var(--ease)}
+ @keyframes setup-progress{from{transform:scaleX(var(--from))}}
+ .pick button{transition:transform .14s var(--ease),color .18s var(--ease),background-color .18s var(--ease),border-color .18s var(--ease)}
+ .pick button:active{transform:scale(.97)}
+ .pbtn .lbl{transition:transform .22s var(--ease)}
+ .setup-track::after,.pbtn.load .fill{animation:plan-pass 1.2s cubic-bezier(.46,.03,.54,.97) infinite}
+ @keyframes plan-pass{from{transform:translateX(-100%)}to{transform:translateX(240%)}}
+ .setup-entry .mainlink[aria-busy=true]{position:relative;overflow:hidden}
+ .setup-entry .mainlink[aria-busy=true]::after{
+  content:"";position:absolute;bottom:0;left:0;width:42%;height:4px;border-radius:4px;
+  background:currentColor;opacity:.65;animation:plan-pass 1.2s cubic-bezier(.46,.03,.54,.97) infinite
+ }
+ .plan-confirmed{animation:confirm-plan 1.28s var(--ease) both}
+ @keyframes confirm-plan{0%,100%{opacity:0}12%,82%{opacity:1}}
+ .plan-confirmed .ic{animation:tick-in .3s .08s var(--ease) backwards}
+}
+
+/* Data always resolves to its final value, including with reduced motion. */
+.bar i[data-meter]{transform-origin:left;transform:scaleX(var(--fill))}
+[data-stat]{display:inline-block;position:relative;max-width:100%;vertical-align:baseline}
+[data-stat]:has([data-digits])>span:first-child{opacity:0}
+[data-stat] [data-digits]{position:absolute;inset:0;pointer-events:none;white-space:nowrap}
+[data-digits]::before{content:attr(data-digits)}
+.glass i{position:relative;overflow:hidden}
+.glass i.f{background:var(--s2)}
+.glass i::before{
+ content:"";position:absolute;inset:-20% -20% 0;border-radius:50% 50% 0 0 / 18% 18% 0 0;
+ background:var(--a);transform:translateY(110%) rotate(5deg)
+}
+.glass i.f::before{transform:translateY(0)}
+@media(prefers-reduced-motion:no-preference){
+ .canvas:not(.ready) .home>.card{animation:tile-arrive .34s var(--ease) backwards}
+ .canvas:not(.ready) .home>.card:nth-child(2){animation-delay:38ms}
+ .canvas:not(.ready) .home>.card:nth-child(3){animation-delay:76ms}
+ .canvas:not(.ready) .home>.card:nth-child(4){animation-delay:114ms}
+ .canvas:not(.ready) .home>.card:nth-child(5){animation-delay:152ms}
+ @keyframes tile-arrive{from{opacity:0;transform:translateY(7px)}}
+ .canvas:not(.ready) .ring .v{animation:ring-fill .8s var(--ease) backwards}
+ @keyframes ring-fill{from{stroke-dashoffset:276.5}}
+ .canvas:not(.ready) .bar i[data-meter],.bar i[data-meter].changed{
+  animation:meter-fill .64s var(--ease) backwards
+ }
+ .bar i[data-meter].changed{animation-duration:.32s}
+ @keyframes meter-fill{from{transform:scaleX(var(--from,0))}}
+ .glass i::before{transition:transform .42s cubic-bezier(.25,.7,.24,1)}
+}
+
+/* Direct manipulation stays usable when decorative motion is switched off. */
+.today .finish{
+ position:relative;isolation:isolate;overflow:hidden;margin-top:12px;user-select:none;
+ -webkit-touch-callout:none;touch-action:pan-y;padding-inline:10px
+}
+.finish::before{
+ content:"";position:absolute;inset:0;background:currentColor;opacity:.16;
+ transform:scaleX(0);transform-origin:left;z-index:-1
+}
+.finish.holding::before{transform:scaleX(1)}
+.finish[aria-disabled=true]{cursor:progress}
+.workout-saved{vertical-align:-.12em;width:1em;height:1em;color:var(--good);stroke-width:3}
+.heart .heart-fill{fill:var(--a);stroke:none;transform:translateY(20px)}
+.heart[aria-pressed=true] .heart-fill{transform:translateY(0)}
+.swr.drag .swi{transition:none}
+.swr.drag{cursor:grabbing}
+.swr.removing .bgl{opacity:1}
+
+@media(prefers-reduced-motion:no-preference){
+ .finish::before{transition:transform .18s var(--ease)}
+ .finish.holding::before{transition:transform .9s linear}
+ .workout-saved.celebrate{animation:workout-tick .36s var(--ease)}
+ @keyframes workout-tick{
+  from{transform:scale(.45);opacity:0}
+  60%{transform:scale(1.16);opacity:1}
+ }
+ .heart .heart-fill{transition:transform .32s var(--ease)}
+ .heart[aria-pressed=true] .heart-fill{transition-duration:.72s}
+ .heart.just-loved svg{animation:heart-pulse .44s var(--ease)}
+ .heart.just-loved .heart-wave{animation:heart-wave .72s linear}
+ @keyframes heart-pulse{40%{transform:scale(1.23)}}
+ @keyframes heart-wave{to{transform:translateX(-24px)}}
+ .swr:not(.drag) .swi{transition:transform .32s cubic-bezier(.2,1.18,.4,1)}
+ .swr:not(.drag) .bg{transition:opacity .22s var(--ease)}
+ .swr.removing{animation:meal-fade .32s var(--ease) both}
+ .swr.removing .swi{animation:meal-out .32s var(--ease) both}
+ @keyframes meal-fade{55%{opacity:1}to{opacity:0}}
+ @keyframes meal-out{to{transform:translateX(-100%)}}
 }

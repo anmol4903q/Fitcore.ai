@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-qcaxZqsPFAdRblJsw69jqIXW1WD7ixULbuEreUT0d1xGdLu+ThYzi6Iob4K4door' 'sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ' 'sha384-ddoG0mBeTXFiDMZ+Yoff3uvCzDW37PERMzNgny3YRkPzsnayGl19C/camB1SI+Fq'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-qcaxZqsPFAdRblJsw69jqIXW1WD7ixULbuEreUT0d1xGdLu+ThYzi6Iob4K4door' 'sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ' 'sha384-AjJjXHemGJlVwjUbnKyicJbQgPhj4lJdhzgywBzXxJ3ukIjN+nEJnhx20unz9kBW'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="logo.png">
@@ -113,6 +113,8 @@
         await import('./supabase-config.js');
         FitcoreAuth.onSessionEnd(hadAccount => {
           if (hadAccount) destination = 'index.html';
+          delete window.fitcorePreviousPage;
+          delete window.fitcorePlanReadyFor;
           saveAlert.hidden = true;
           mount('auth.html');
         });

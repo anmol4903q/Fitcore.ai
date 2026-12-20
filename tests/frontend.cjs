@@ -167,6 +167,10 @@ async function exercise(context, fixture) {
   const page = await context.newPage();
   // Monday after midnight in the member's timezone, still Sunday in UTC.
   await page.clock.setFixedTime(new Date('2026-12-20T19:00:00Z'));
+  await page.addInitScript(() => {
+    window.motionEvents = new Set();
+    document.addEventListener('animationstart', event => window.motionEvents.add(event.animationName));
+  });
   await page.goto(base + 'workout.html');
   const screen = page.frameLocator('#screen');
   const lookup = selector => screen.locator(selector);
@@ -185,6 +189,13 @@ async function exercise(context, fixture) {
   await page.reload();
   await action('google').click();
 
+  const animated = async name => lookup('body').evaluate(async (_, key) => {
+    for (let frame = 0; frame < 60; ++frame) {
+      if (window.motionEvents.has(key) || document.getAnimations().some(a => a.animationName === key)) return true;
+      await new Promise(requestAnimationFrame);
+    }
+    return false;
+  }, name);
   await lookup('#alias').fill('Taylor');
   assert.equal(fixture.authorizations, 1);
   assert.equal(new URL(page.url()).searchParams.has('code'), false);
@@ -195,6 +206,7 @@ async function exercise(context, fixture) {
   for (const [field, value] of Object.entries({ goal: 'cut', level: 'beginner', place: 'gym', days: '4' })) {
     await lookup('[data-k=' + field + '][data-v="' + value + '"]').click();
   }
+  assert.ok(await animated('slide-in'));
   await action('applysetup').click();
   await action('applysetup').filter({ hasText: /retry save/i }).waitFor();
   assert.equal(fixture.saves, 1);
@@ -206,13 +218,22 @@ async function exercise(context, fixture) {
   await visible('nav a[href="workout.html"]');
   assert.equal(await action('theme').count(), 0);
   assert.equal(await lookup('nav a[href="profile.html"]').count(), 0);
+  await visible('.home .calorie');
+  assert.ok(await animated('tile-arrive'));
+  assert.ok(await animated('ring-fill'));
+  await action('menu').click();
+  assert.ok(await animated('menu-rise'));
+  await page.keyboard.press('Escape');
+  assert.equal(await action('menu').getAttribute('aria-expanded'), 'false');
   await action('sb').click();
   assert.equal(await lookup('.main').evaluate(el => getComputedStyle(el).animationName), 'reposition');
   await visible('.top a.logo svg');
+  assert.ok(await action('menu').evaluate(el => el.getBoundingClientRect().right <= innerWidth));
   assert.match(await lookup('.top a.logo').textContent(), /fitcore/i);
   assert.equal(await lookup('a.logo:visible').count(), 1);
   await lookup('nav a[href="workout.html"]').click();
   await visible('.plan-controls [data-act=editgoal]');
+  assert.ok(await animated('pill-slide'));
   assert.equal(await action('editgoal').count(), 1);
   assert.match(await action('editgoal').innerText(), /lose fat/i);
   assert.doesNotMatch(await lookup('.plan-controls').innerText(), /build muscle|stay fit/i);
@@ -233,8 +254,15 @@ async function exercise(context, fixture) {
   await lookup('.identity').click();
   await action('theme').waitFor();
   assert.equal(await action('theme').getAttribute('aria-checked'), 'false');
+  const settings = lookup('details.preferences summary').filter({hasText:'Settings'});
+  await settings.click();
+  await lookup('details.preferences:not([open])').waitFor();
+  await settings.click();
   await action('theme').click();
   await visible('html[data-theme=dark]');
+  if (await lookup('html').evaluate(() => !!document.startViewTransition)) {
+    assert.ok(await animated('theme-circle'));
+  }
   await page.evaluate(() => window.FitcoreStorage.flush());
   await page.reload();
   await action('theme').waitFor();
@@ -254,6 +282,11 @@ async function exercise(context, fixture) {
   assert.equal(await mobile.locator('#pg').evaluate(el => el.scrollWidth <= el.clientWidth), true);
   assert.equal(await mobile.locator('[data-act=theme]').count(), 0);
   assert.equal(await mobile.locator('.canvas').evaluate(el => getComputedStyle(el).animationName), 'none');
+  assert.equal(await mobile.locator('body').evaluate(() => document.getAnimations().length), 0);
+  await mobile.locator('[data-act=finish]').press('Enter');
+  await mobile.locator('[data-act=confirmFinish]').waitFor();
+  await phone.keyboard.press('Escape');
+  assert.equal(fixture.tasks[1].completed, false);
   await phone.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await mobile.locator('.canvas').evaluate(el => getComputedStyle(el).animationName), 'appear');
   // Switch the profile goal through setup and retry a plan write using
@@ -276,6 +309,16 @@ async function exercise(context, fixture) {
   await action('gen').click();
   await visible('.routine[open]');
   assert.equal(await lookup('.routine').count(), 7);
+  assert.ok(await animated('confirm-plan'));
+  const heart = action('fav').first();
+  await heart.click();
+  assert.equal(await heart.getAttribute('aria-pressed'), 'true');
+  assert.ok(await animated('heart-wave'));
+  await action('finish').press('Enter');
+  await action('confirmFinish').click();
+  await visible('.today .workout-saved');
+  assert.ok(fixture.tasks.every(task => task.completed));
+  assert.ok(await animated('workout-tick'));
   assert.equal(fixture.generations,1);
   assert.equal(fixture.planWrites,2);
   assert.equal(fixture.added.mode,'plan');
@@ -294,6 +337,10 @@ async function exercise(context, fixture) {
   await visible('.meals .swr');
   assert.match(await lookup('.meals').innerText(),/Oats & berries/);
   assert.equal(await lookup('[data-count]').innerText(),'1');
+  await action('rmf').click();
+  await visible('[data-act=confirmMeal]');
+  await page.keyboard.press('Escape');
+  await visible('.meals .swr');
   await lookup('nav a[href="progress.html"]').click();
   await lookup('#wi').fill('71.5');
   await lookup('#weightform button').click();

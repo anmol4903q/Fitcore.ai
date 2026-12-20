@@ -1,7 +1,7 @@
 (() => {
 'use strict'
 if (!window.requireAuth?.() || !document.documentElement.hasAttribute('data-fitcore-access')) return
-const {html:esc,icon:ic,mark,goals} = FitcoreUI
+const {html:esc,icon:ic,mark,goals,glide,switchTheme} = FitcoreUI
 const $=(s,e=document)=>e.querySelector(s), $$=(s,e=document)=>[...e.querySelectorAll(s)]
 const page = document.body.dataset.page
 const aiUnavailable = window.parent.FITCORE_CONFIG?.aiEnabled === false
@@ -113,6 +113,10 @@ async function load() {
     draw(true)
     loaded=true
     $('#plus').disabled=false
+    if(page==='dash' && window.parent.fitcorePlanReadyFor===account.uid){
+      delete window.parent.fitcorePlanReadyFor
+      toast('Your weekly plan is ready.')
+    }
     const jump = {'#fn':'fn','#wi':'wi'}[location.hash]
     if(jump) document.getElementById(jump)?.focus()
     if(location.hash==='#targetform' && page==='nut') {
@@ -145,7 +149,9 @@ function showText(s){
 
 
 
-function sidebar(collapsed) {
+function sidebar(collapsed,animate=false) {
+  const main=$('.main')
+  main.classList.toggle('shifting',animate)
   root.classList.toggle('nosb',collapsed)
   const button=$('[data-act=sb]')
   button.setAttribute('aria-expanded',String(!collapsed))
@@ -167,7 +173,12 @@ $('#app').outerHTML=`<aside>
   <header class="top">${logo}<span class="sp"></span>
     <button class="btn" id="plus" disabled data-act="menu" aria-expanded="false" aria-controls="menu">${ic('plus')} Log</button>
   </header>
-  <main id="pg" tabindex="-1"><div class="canvas status" role="status">Opening ${PAGES.find(p=>p[1]===page)[2]}…</div></main>
+  <main id="pg" tabindex="-1">
+    <div class="canvas loading" role="status">
+      <span>Opening ${PAGES.find(p=>p[1]===page)[2]}…</span>
+      <div class="placeholders" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+  </main>
 </section>
 <div class="menu" id="menu" inert>
   <button data-act="mw">${ic('water')} Add a glass of water</button>
@@ -177,6 +188,16 @@ $('#app').outerHTML=`<aside>
 <div class="toast" role="status" aria-live="polite"></div>
 <dialog id="dialog" aria-labelledby="dtitle"></dialog>`
 sidebar(window.parent.fitcoreCompact===true)
+if(page==='prof')$('.identity').setAttribute('aria-current','page')
+// Each document has its own navigation. Keep only the previous route in this tab's shell.
+const lastPage=window.parent.fitcorePreviousPage
+window.parent.fitcorePreviousPage=page
+function showNavigation(){
+  const links=$$('aside a[data-page]')
+  const from=links.find(a=>a.dataset.page===lastPage),to=links.find(a=>a.dataset.page===page)
+  if(matchMedia('(max-width:760px)').matches || (lastPage!=='prof' && page!=='prof'))glide(from,to)
+}
+window.addEventListener('load',()=>requestAnimationFrame(showNavigation),{once:true})
 const avatar=()=>esc(S.name.slice(0,1).toUpperCase())
 const pg=$('#pg'),modal=$('#dialog')
 function toast(t,kind='success'){const el=$('.toast');clearTimeout(timer);el.dataset.kind=kind;el.textContent=t;el.classList.add('show');timer=setTimeout(()=>el.classList.remove('show'),2400)}
@@ -186,14 +207,23 @@ function dialog(title,content,label='',action=''){
 }
 const header=(title,sub,more='')=>`<div class="ph row spread"><div><h1>${title}</h1><p class="m">${sub}</p></div>${more}</div>`
 const title=(_icon,text)=>`<h3>${text}</h3>`
-const bar=(n,max)=>`<div class="bar"><i style="width:${percent(n,max)}%"></i></div>`
+const bar=(n,max,key='today')=>`<div class="bar"><i data-meter="${key}" style="--fill:${percent(n,max)/100}"></i></div>`
+const stat=(key,n)=>`<span data-stat="${key}" data-value="${n}"><span>${fmt(n)}</span></span>`
 const seg=(list,current,act)=>`<div class="chips seg">${list.map(i=>`<button aria-pressed="${i===current}" class="${i===current?'on':''}" data-act="${act}" data-v="${esc(i)}">${esc(i)}</button>`).join('')}</div>`
 const dots=()=>`<div class="dots">${wDays.map(d=>`<div title="${dateLabel(d)}"><i class="${S.sessions.some(x=>x.d===d)?'f':''}">${S.sessions.some(x=>x.d===d)?ic('check'):''}</i>${new Date(d+'T12:00').toLocaleDateString('en-US',{weekday:'short'}).slice(0,1)}</div>`).join('')}</div>`
-const glass=()=>`<div class="glass">${Array.from({length:S.target},(_,i)=>`<i class="${i<S.water?'f':''}"></i>`).join('')}</div>`
+const glass=()=>`<div class="glass" aria-hidden="true">${Array.from({length:S.target},(_,i)=>`<i class="${i<S.water?'f':''}"></i>`).join('')}</div>`
 const water=()=>`<section data-water class="card tile">${title('water','Hydration')}<div class="big"><span data-count aria-live="polite">${S.water}</span><small> / ${S.target} glasses</small></div>${glass()}<div class="row"><button class="btn s small" data-act="mw" ${S.water>=S.target?'disabled':''}>${ic('plus')} Glass</button><button class="ib small" data-act="lw" aria-label="Remove one glass" ${S.water?'':'disabled'}>${ic('minus')}</button></div></section>`
 
 
-const heart=k=>`<button class="heart" data-act="fav" data-k="${esc(k)}" aria-label="Favourite ${esc(k)}" aria-pressed="${!!S.fav[k]}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s-8-5.3-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 5.7-8 11-8 11z"/></svg></button>`
+const heartOutline='M12 21s-8-5.3-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 5.7-8 11-8 11z'
+const heart=k=>`<button class="heart" data-act="fav" data-k="${esc(k)}" aria-label="Favourite ${esc(k)}" aria-pressed="${!!S.fav[k]}">
+  <svg aria-hidden="true" viewBox="0 0 24 24">
+    <defs><clipPath id="heart-${esc(k)}"><path d="${heartOutline}"/></clipPath></defs>
+    <g clip-path="url(#heart-${esc(k)})"><g class="heart-fill">
+      <path class="heart-wave" d="M0 3q3 -2 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0v21H0Z"/>
+    </g></g>
+    <path fill="none" d="${heartOutline}"/>
+  </svg></button>`
 
 const mealRows=(list,edit)=>list.length?list.map((x,i)=>`<div class="swr" ${edit?`data-sl="${i}"`:''}><div aria-hidden="true" class="bg bgl">Delete</div><div class="swi li"><div class="flexible">${showText(x.name)}${edit?`<small class="m">${x.p}g protein · ${x.c}g carbs · ${x.f}g fat</small>`:''}</div><span class="energy">${fmt(x.k)} kcal</span>${edit?`<button class="ib" data-act="rmf" data-i="${i}" aria-label="Remove ${esc(x.name)}">${ic('trash')}</button>`:''}</div></div>`).join(''):'<p class="m">No meals logged today.</p>'
 
@@ -227,10 +257,11 @@ function checklist() {
   const rest = Array.isArray(S.plan[weekday]) && !S.plan[weekday].length
   const label = {push:'Push day',pull:'Pull day',legs:'Leg day',core:'Core',rest:'Recovery'}[dayTypeOf(S.tasks[0]?.day_type)] || cap(weekday)
   return `<section class="card today">${title('work','Today’s workout')}
-    <div class="row spread"><h2>${finished()?'Workout complete':rest&&!tasks?'Rest day':label}</h2><span class="tag">${count()} / ${S.tasks.length} done</span></div>
+    <div class="row spread"><h2>${finished()?ic('check','workout-saved')+' Workout complete':rest&&!tasks?'Rest day':label}</h2><span class="tag">${count()} / ${S.tasks.length} done</span></div>
     ${bar(count(),S.tasks.length)}<div class="ex">${tasks || `<p class="m status">${rest?'No exercises scheduled today.':aiUnavailable?'Add an exercise to get started.':'Add an exercise or generate your weekly plan.'}</p>`}</div>
     ${page==='dash'?`<a class="btn" href="workout.html">${finished()?'View workout':count()?'Continue workout':'Open workouts'} ${ic('arrow')}</a>`:
-    `<form class="fm" id="exerciseform"><input aria-label="Exercise" maxlength="200" placeholder="Add an exercise" required><button class="btn">${ic('plus')} Add</button></form>`}
+    `<form class="fm" id="exerciseform"><input aria-label="Exercise" maxlength="200" placeholder="Add an exercise" required><button class="btn">${ic('plus')} Add</button></form>
+     ${tasks&&!finished()?'<button class="btn s finish" data-act="finish" aria-description="Tap to confirm or hold to mark all remaining exercises done.">Hold to mark all done</button>':''}`}
   </section>`
 }
 
@@ -256,10 +287,10 @@ const views={
     const hour=new Date().getHours(),cal=total('k')
     return header(`Good ${hour<12?'morning':hour<18?'afternoon':'evening'}, ${esc(S.name)}`,now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}))+
     `<div class="grid home">${checklist()}
-    <section class="card tile calorie">${title('nut','Calories')}<div class="ringrow"><div class="calmeter"><svg class="ring" viewBox="0 0 100 100" role="img" aria-label="${cal} calories today"><circle cx="50" cy="50" r="44"/><circle class="v" cx="50" cy="50" r="44" transform="rotate(-90 50 50)" stroke-dasharray="276.5" stroke-dashoffset="${276.5*(1-percent(cal,S.cal)/100)}"/></svg><strong>${fmt(cal)}</strong></div><span class="m">${S.cal?'of '+fmt(S.cal)+' kcal':'kcal today'}</span></div></section>
+    <section class="card tile calorie">${title('nut','Calories')}<div class="ringrow"><div class="calmeter"><svg class="ring" viewBox="0 0 100 100" role="img" aria-label="${cal} calories today"><circle cx="50" cy="50" r="44"/><circle class="v" cx="50" cy="50" r="44" transform="rotate(-90 50 50)" stroke-dasharray="276.5" stroke-dashoffset="${276.5*(1-percent(cal,S.cal)/100)}"/></svg><strong>${stat('calories',cal)}</strong></div><span class="m">${S.cal?'of '+fmt(S.cal)+' kcal':'kcal today'}</span></div></section>
     ${water()}
-    <section class="card tile">${title('fire','Streak')}<div class="big">${streak()}<small> day${streak()===1?"":"s"} in a row</small></div>${dots()}</section>
-    <section class="card tile">${title('cal','Last 7 days')}<div class="big">${hits()}<small> / ${S.days} workouts</small></div>${bar(hits(),S.days)}<a class="textlink" href="progress.html">See progress ${ic('arrow')}</a></section>
+    <section class="card tile">${title('fire','Streak')}<div class="big">${stat('streak',streak())}<small> day${streak()===1?"":"s"} in a row</small></div>${dots()}</section>
+    <section class="card tile">${title('cal','Last 7 days')}<div class="big">${stat('weekly',hits())}<small> / ${S.days} workouts</small></div>${bar(hits(),S.days,'weekly')}<a class="textlink" href="progress.html">See progress ${ic('arrow')}</a></section>
     </div>`
   },
   coach(){
@@ -284,12 +315,12 @@ const views={
     ${week()}</section></div>`
   },
   nut(){
-    const cal=fmt(total('k'))+(S.cal?' of '+fmt(S.cal):'')+' kcal today'
+    const cal=stat('calories',total('k'))+(S.cal?' of '+fmt(S.cal):'')+' kcal today'
     return header('Nutrition',cal)+
     `<div class="grid pairs"><section class="card">${title('nut','Macros')}
     ${[['protein','p'],['carbs','c'],['fat','f']].map(([key,prop])=>{
       const limit=asNumber(S.targets[key])
-      return `<div class="row spread"><span>${cap(key)}</span><span class="m">${fmt(total(prop))}${limit?' / '+fmt(limit):''} g</span></div>${bar(total(prop),limit)}`
+      return `<div class="row spread"><span>${cap(key)}</span><span class="m">${stat(key,total(prop))}${limit?' / '+fmt(limit):''} g</span></div>${bar(total(prop),limit,key)}`
     }).join('')}</section>${water()}
     <section class="card wide">${title('plus','Food log')}<form class="fm foodform" id="foodform"><label>Food<input id="fn" maxlength="55" placeholder="Meal or snack" required></label>${[['fk','Calories'],['fp','Protein (g)'],['fc','Carbs (g)'],['ff','Fat (g)']].map(([id,label])=>`<label>${label}<input id="${id}" type="number" inputmode="decimal" step="0.1" min="0" max="9999" placeholder="0" ${id==='fk'?'required':''}></label>`).join('')}<button class="btn">Add meal</button></form><div class="meals">${mealRows(S.food,true)}</div></section>${targetsForm()}</div>`
   },
@@ -299,7 +330,7 @@ const views={
     return header('Progress','Trends and workout history')+
     `<div class="grid pairs"><section class="card wide"><div class="row spread">${title('trend','Weight trend')}${seg(['7d','30d','365d'],S.range,'range')}</div>${chart.length?`<div class="big">${fmt(curr)}<small> ${unit()}</small></div><p class="m">${delta>0?'+':delta<0?'−':''}${fmt(delta)} ${unit()} since ${dateLabel(chart[0].d)}</p>${chart.length>1?trend(chart):''}<details class="loglist"><summary>View weigh-ins (${chart.length})</summary><ul>${[...chart].reverse().map(x=>`<li class="li"><span>${dateLabel(x.d)}</span><strong>${fmt(weight(x.v))} ${unit()}</strong></li>`).join('')}</ul></details>`:'<p class="m">No weigh-ins in this period.</p>'}</section>
     <section class="card">${title('plus','Log weight')}<form class="fm" id="weightform"><input id="wi" aria-label="Today’s ${unit()}" type="number" step="0.1" min="0.1" max="${S.metric?1000:2204}" placeholder="Today’s ${unit()}" inputmode="decimal" required><button class="btn">Log</button></form><p class="m fine">A new weigh-in replaces today’s entry.</p></section>
-    <section class="card">${title('fire','Totals')}<h2>${S.sessions.length} workouts</h2><p class="m">${streak()}-day streak</p></section>
+    <section class="card">${title('fire','Totals')}<h2>${stat('total',S.sessions.length)} workouts</h2><p class="m">${stat('streak',streak())}-day streak</p></section>
     <section class="card wide">${title('cal','Workout history')}${[...S.sessions].reverse().map(x=>`<div class="li"><span>Workout completed</span><span class="m">${dateLabel(x.d)} · ${x.count} ${x.count===1?'exercise':'exercises'}</span></div>`).join('')||'<p class="m">Completed workouts will appear here.</p>'}</section></div>`
   },
 
@@ -309,23 +340,68 @@ const views={
       ['Training',cap(String(p.training_type||''))],['Days per week',S.days]]
     return header('Profile','Your account and training preferences','<button class="btn s" data-act="editsetup">Edit setup</button>')+
     `<div class="grid pairs">
-      <section class="card summary-list">${title('prof','About you')}
+      <details class="card summary-list preferences" open><summary>About you</summary>
         ${rows.map(([label,value])=>`<div class="li"><span class="m">${label}</span><strong>${esc(value||'—')}</strong></div>`).join('')}
-      </section>
-      <section class="card">${title('prof','Settings')}
+      </details>
+      <details class="card preferences" open><summary>Settings</summary>
         <div class="li"><span>Dark mode</span><button class="sw ${dark?'on':''}" role="switch" aria-label="Dark mode" aria-checked="${dark}" data-act="theme"><i></i></button></div>
         <div class="li"><span>Weight units</span><span class="m">${unit()}</span></div>
         <div class="li"><a class="textlink" href="diet.html#targetform">Daily nutrition targets ${ic('arrow')}</a></div>
         <div class="li"><button class="btn s" data-act="leave">Sign out</button></div>
-      </section>
+      </details>
     </div>`
   }
 }
 
 function remember(){for(const el of $$('input[id]',pg))drafts[el.id]=el.value}
+// The saved figure stays in the document for layout and assistive technology.
+// A single short frame loop paints just the changing digits above it.
+const reducedStats=matchMedia('(prefers-reduced-motion: reduce)')
+const statFormat=new Intl.NumberFormat('en-US',{maximumFractionDigits:1})
+function animateStats(previous){
+  if(reducedStats.matches||document.hidden||root.classList.contains('instant'))return
+  if(previous){
+    for(const fill of $$('[data-meter]',pg)){
+      const old=$('[data-meter="'+fill.dataset.meter+'"]',previous)
+      const from=old?.style.getPropertyValue('--fill')
+      if(from&&from!==fill.style.getPropertyValue('--fill')){
+        fill.style.setProperty('--from',from)
+        fill.classList.add('changed')
+      }
+    }
+  }
+  if(!CSS.supports('selector(:has(*))'))return
+  const counters=[]
+  for(const el of $$('[data-stat]',pg)){
+    const old=previous&&$('[data-stat="'+el.dataset.stat+'"]',previous)
+    const from=Number(old?.dataset.value||0),to=Number(el.dataset.value)
+    if(from===to||!Number.isFinite(to)||statFormat.format(from).length>statFormat.format(to).length)continue
+    const overlay=document.createElement('span')
+    overlay.setAttribute('aria-hidden','true')
+    overlay.dataset.digits=statFormat.format(from)
+    el.append(overlay)
+    counters.push({overlay,from,to,whole:Number.isInteger(to)})
+  }
+  if(!counters.length)return
+  const start=performance.now(),duration=previous?320:650
+  function update(time){
+    const t=Math.min(1,Math.max(0,(time-start)/duration))
+    if(t===1||document.hidden||reducedStats.matches||root.classList.contains('instant')||!counters[0].overlay.isConnected){
+      for(const {overlay} of counters)overlay.remove()
+      return
+    }
+    const progress=1-(1-t)**3
+    for(const {overlay,from,to,whole} of counters){
+      const n=from+(to-from)*progress, digits=statFormat.format(whole?Math.round(n):n)
+      if(overlay.dataset.digits!==digits)overlay.dataset.digits=digits
+    }
+    requestAnimationFrame(update)
+  }
+  requestAnimationFrame(update)
+}
 function draw(reset=false,skip=[]){
   const y=pg.scrollTop, prev=document.activeElement
-  const oldBar=$('.today .bar i',pg)?.style.width
+  const previousStats=reset?null:$('.canvas',pg)
   const restore=!reset&&pg.contains(prev)&&prev!==pg
   const form=prev?.form?.id
   const sel=prev?.selectionStart
@@ -333,28 +409,13 @@ function draw(reset=false,skip=[]){
   if(!reset)remember()
   for(const key of skip)delete drafts[key]
   $('.identity .person').innerHTML=`<span class="avatar">${avatar()}</span><span class="who">${esc(S.name)}<small>${esc(S.goal)}</small></span>`
-  if(page==='prof')$('.identity').setAttribute('aria-current','page')
-  else $('.identity').removeAttribute('aria-current')
   pg.innerHTML=`<div class="canvas${reset?'':' ready'}">${views[page]()}</div>`
   for(const input of $$('input[id]',pg))if(input.id in drafts)input.value=drafts[input.id]
   for(const detail of $$('details',pg)){
     const state=oldDetails.find(a=>a[0]===$('summary',detail).textContent)
     if(state)detail.open=state[1]
   }
-  // A checklist redraw replaces its progress element. Animate from its last
-  // fraction without forcing layout or replaying the whole page transition.
-  const fill=$('.today .bar i',pg)
-  if(!reset&&oldBar&&fill&&oldBar!==fill.style.width&&!root.classList.contains('instant')&&
-     !matchMedia('(prefers-reduced-motion: reduce)').matches){
-    const before=parseFloat(oldBar),after=parseFloat(fill.style.width)
-    if(Number.isFinite(before)&&Number.isFinite(after)){
-      const scale=Math.max(before,after)
-      if(scale>0)fill.animate([
-        {width:scale+'%',transform:'scaleX('+before/scale+')'},
-        {width:scale+'%',transform:'scaleX('+after/scale+')'}
-      ],{duration:280,easing:'cubic-bezier(.2,.7,.2,1)'})
-    }
-  }
+  animateStats(previousStats)
   pg.scrollTop=reset?0:y
   if(restore){
     const similar=$$('input,button,summary,a',pg).filter(x=>!x.disabled&&x.tagName===prev.tagName&&
@@ -403,6 +464,7 @@ function toggleMenu(button) {
   el.inert=false
   el.style.left=Math.max(8,rect.right-el.offsetWidth)+'px'
   el.style.top=rect.bottom+8+'px'
+  el.style.transformOrigin=(rect.left+rect.width/2-parseFloat(el.style.left))+'px -8px'
   el.classList.add('open')
   button.setAttribute('aria-expanded','true')
   $('button',el).focus({preventScroll:true})
@@ -414,17 +476,37 @@ async function changeWater(amount) {
   if(amount>0 && previous>=S.target) return toast('Daily water goal reached.')
   S.water=Math.max(0,previous+amount)
   const saving=persist(waterKey,{...log,[today]:S.water})
-  if($('[data-water]')) draw()
+  // Keep the existing glasses mounted so only the changed one fills or drains.
+  const card=$('[data-water]')
+  if(card){
+    const add=$('[data-act=mw]',card),remove=$('[data-act=lw]',card),focus=document.activeElement
+    $('[data-count]',card).textContent=S.water
+    $$('.glass i',card).forEach((glass,i)=>glass.classList.toggle('f',i<S.water))
+    add.disabled=S.water>=S.target
+    remove.disabled=!S.water
+    if(focus===add&&add.disabled)remove.focus({preventScroll:true})
+    if(focus===remove&&remove.disabled)add.focus({preventScroll:true})
+  }
   await saving
   toast(S.water+' of '+S.target+' glasses logged')
 }
 
-async function saveFood(items) {
-  const saving=persist(foodKey,{...read(foodKey),[today]:items})
-  loadMeals()
-  draw(false,['fn','fk','fp','fc','ff'])
-  await saving
-  toast('Food log saved.')
+async function saveFood(items,removedIndex) {
+  const row=removedIndex===undefined?null:$('.meals [data-sl="'+removedIndex+'"]')
+  try {
+    await persist(foodKey,{...read(foodKey),[today]:items})
+    if(row){
+      row.classList.add('removing')
+      const slide=$('.swi',row).getAnimations().find(a=>a.animationName==='meal-out')
+      if(slide) await slide.finished.catch(()=>{})
+    }
+  } finally {
+    // A failed write is still in the shell's retry queue. Keep its working
+    // copy in sync and preserve any draft being typed while removing a row.
+    loadMeals()
+    draw(false,row?[]:['fn','fk','fp','fc','ff'])
+  }
+  toast(row?'Meal removed.':'Food log saved.')
 }
 
 async function saveWeight() {
@@ -450,6 +532,7 @@ async function generate(button) {
     pendingPlan=null
     activeFilter=false
     draw()
+    FitcoreUI.planReady($('[data-act=gen]'))
     toast('Weekly plan saved.')
   } catch {
     $('.lbl',button).textContent=pendingPlan?'Retry save':'Try again'
@@ -460,29 +543,65 @@ async function generate(button) {
   }
 }
 
+async function writeTask(task,completed) {
+  const result=await request('/tasks/update',{task_id:task.id,completed,utc_offset_minutes:-new Date().getTimezoneOffset()})
+  if(result.status!=='updated'||('completed' in result&&result.completed!==completed))throw new Error()
+  task.completed=completed
+}
+
+function showTaskChanges(indices) {
+  updateToday()
+  draw()
+  const inputs=$$('[data-act=chk]')
+  for(const index of indices) inputs[index]?.classList.add('just-checked')
+  if(finished()){
+    $('.workout-saved')?.classList.add('celebrate')
+    toast('Workout complete.')
+  }
+}
+
 async function checkTask(input) {
-  const task=S.tasks[Number(input.dataset.i)]
-  const completed=input.checked
+  const index=Number(input.dataset.i), task=S.tasks[index], completed=input.checked
   try {
-    await request('/tasks/update',{task_id:task.id,completed,utc_offset_minutes:-new Date().getTimezoneOffset()})
-    task.completed=completed
-    updateToday()
-    draw()
-    if(completed)$('[data-act=chk]')[Number(input.dataset.i)]?.classList.add('just-checked')
-    if(finished()) toast('Workout complete.')
+    await writeTask(task,completed)
   } catch {
     input.checked=task.completed
-    toast('Exercise wasn’t saved. Tap it to retry.','error')
+    return toast('Exercise wasn’t saved. Tap it to retry.','error')
   }
+  showTaskChanges(completed?[index]:[])
+}
+
+async function finishWorkout() {
+  const button=$('[data-act=finish]')
+  if(!button)return
+  const remaining=S.tasks.length-count(), saved=[]
+  button.setAttribute('aria-disabled','true')
+  button.setAttribute('aria-live','polite')
+  // Save only outstanding rows. Retrying a partially completed batch
+  // leaves every acknowledged exercise intact.
+  for(const [index,task] of S.tasks.entries()){
+    if(task.completed)continue
+    button.textContent=`Saving ${saved.length+1} of ${remaining}…`
+    try {
+      await writeTask(task,true)
+      saved.push(index)
+    } catch {
+      showTaskChanges(saved)
+      return toast(saved.length?'Some exercises saved. Retry the remaining ones.':'Workout wasn’t saved. Try again.','error')
+    }
+  }
+  showTaskChanges(saved)
 }
 
 async function send() {
   const message=$('#cm').value.trim()
   if(!message || pending!==false) return
   const mode=S.mode, list=S.messages[mode]
+  const beforeSend=list.length
   list.push({user:true,text:message})
   pending=mode
   draw(false,['cm'])
+  $('#chat .skel')?.previousElementSibling?.classList.add('incoming')
   pg.scrollTop=pg.scrollHeight
   try {
     const {reply}=await request('/chat',{message,page:channels[mode]})
@@ -495,6 +614,7 @@ async function send() {
   } finally {
     pending=false
     draw()
+    if(list.length>beforeSend)$('#chat .bub:last-child')?.classList.add('incoming')
     pg.scrollTop=pg.scrollHeight
     $('#cm').focus({preventScroll:true})
   }
@@ -532,10 +652,7 @@ document.addEventListener('click',event=>{
   if(act==='cancel') return modal.close()
   if(act==='sb') {
     window.parent.fitcoreCompact=!root.classList.contains('nosb')
-    sidebar(window.parent.fitcoreCompact)
-    const main=$('.main')
-    main.classList.remove('shifting')
-    requestAnimationFrame(()=>main.classList.add('shifting'))
+    sidebar(window.parent.fitcoreCompact,true)
     return
   }
   if(!loaded) return
@@ -552,22 +669,39 @@ document.addEventListener('click',event=>{
   run(async()=>{
     switch(act) {
       case 'theme': {
-        const dark=root.dataset.theme!=='dark'
-        root.dataset.theme=dark?'dark':'light'
-        button.classList.toggle('on',dark)
-        button.setAttribute('aria-checked',String(dark))
+        await switchTheme(button)
         await persist('fitcore_theme_v1',root.dataset.theme)
         break
       }
       case 'chk': return checkTask(button)
+      case 'finish':
+        if(button.dataset.held&&event.detail)return
+        return dialog('Finish workout?', 'Mark all remaining exercises as done for today?', 'Mark all done', 'confirmFinish')
+      case 'confirmFinish':
+        modal.close()
+        return finishWorkout()
       case 'gen': return generate(button)
       case 'mw': case 'lw': return changeWater(act==='mw'?1:-1)
-      case 'rmf': return saveFood(read(foodKey)[today].filter((_,index)=>index!==Number(i)))
-      case 'range': S.range=v; draw(); break
+      case 'rmf':
+        dialog('Remove meal?', 'Remove “'+S.food[Number(i)].name+'” from today’s food log?', 'Remove', 'confirmMeal')
+        $('[data-act=confirmMeal]',modal).dataset.i=i
+        break
+      case 'confirmMeal':
+        modal.close()
+        return saveFood(read(foodKey)[today].filter((_,index)=>index!==Number(i)),Number(i))
+      case 'range': {
+        const old=S.range
+        S.range=v
+        draw()
+        glide($$('[data-act=range]').find(b=>b.dataset.v===old),$('[data-act=range].on'))
+        break
+      }
       case 'filter': activeFilter=!activeFilter; draw(); break
       case 'fav': {
         S.fav[k]=!S.fav[k]
-        draw()
+        button.setAttribute('aria-pressed',String(S.fav[k]))
+        button.classList.toggle('just-loved',S.fav[k])
+        if(activeFilter&&!S.fav[k])draw()
         await persist('fitcore_favourites_v1',S.fav)
         break
       }
@@ -577,8 +711,10 @@ document.addEventListener('click',event=>{
         try { await loadMessages(next) }
         catch { return toast('Couldn’t load this chat. Try again.','error') }
         const forward=next>S.mode
+        const previous=S.mode
         S.mode=next
         draw()
+        glide($$('[data-act=mode]')[previous],$('[data-act=mode].on'))
         const chat=$('#chat')
         chat.style.setProperty('--slide',forward?'12px':'-12px')
         chat.classList.add('new-topic')
@@ -638,33 +774,76 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden && fitcoreDay()!==today && !busy) location.reload()
 })
 
-let swipe
-function cancelSwipe(){if(!swipe)return;swipe.row.classList.remove('drag');swipe.inner.style.transform='';swipe.bg.style.opacity='0';swipe=null}
+// A brief tap or keyboard activation uses the confirmation dialog instead.
+let hold,swipe
+function cancelHold(){
+  if(!hold)return
+  clearTimeout(hold.timer)
+  hold.button.classList.remove('holding')
+  hold.button.dataset.held='true'
+  hold=null
+}
+function cancelSwipe(){
+  if(!swipe)return
+  swipe.row.classList.remove('drag')
+  swipe.inner.style.transform=''
+  swipe.bg.style.opacity=''
+  swipe=null
+}
 document.addEventListener('pointerdown',e=>{
-  if(!e.isPrimary||e.button!==0)return
+  if(!e.isPrimary||e.button!==0||busy)return
+  const button=e.target.closest('[data-act=finish]')
+  if(button){
+    delete button.dataset.held
+    button.classList.add('holding')
+    button.setPointerCapture(e.pointerId)
+    hold={button,id:e.pointerId,rect:button.getBoundingClientRect(),timer:setTimeout(()=>{
+      cancelHold()
+      if(button.isConnected&&!document.hidden&&!busy) run(finishWorkout,button)
+    },900)}
+    return
+  }
   const row=e.target.closest('[data-sl],[data-sr]')
-  if(!row||e.target.closest('input,button,a')||('sr' in row.dataset&&finished()))return
+  if(!row||e.target.closest('input,button,a')||$('input:checked',row))return
   swipe={row,inner:$('.swi',row),bg:$('.bg',row),x:e.clientX,y:e.clientY,dx:0,id:e.pointerId}
 })
 document.addEventListener('pointermove',e=>{
+  if(hold?.id===e.pointerId){
+    const {left,right,top,bottom}=hold.rect
+    if(e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom)cancelHold()
+    return
+  }
   if(!swipe||swipe.id!==e.pointerId)return
   const s=swipe,dx=e.clientX-s.x
   if(Math.abs(e.clientY-s.y)>Math.abs(dx)+6)return cancelSwipe()
-  if(Math.abs(dx)<7&&!s.dx)return
-  s.row.classList.add('drag');s.row.setPointerCapture?.(e.pointerId)
-  s.dx='sr' in s.row.dataset?Math.max(0,dx):Math.min(0,dx)
-  s.inner.style.transform=`translateX(${s.dx}px)`;s.bg.style.opacity=Math.min(1,Math.abs(s.dx)/75)
+  if(Math.abs(dx)<7&&!s.row.classList.contains('drag'))return
+  // Capture on the row, outside its label. Releasing a drag must not
+  // trigger an extra native click on the nested checkbox.
+  s.row.classList.add('drag')
+  s.row.setPointerCapture(e.pointerId)
+  const direction='sr' in s.row.dataset?1:-1
+  s.dx=Math.min(112,Math.max(0,dx*direction))
+  s.inner.style.transform=`translateX(${direction*s.dx}px)`
+  s.bg.style.opacity=Math.min(1,s.dx/75)
 })
-document.addEventListener('pointercancel',()=>{cancelSwipe()})
-document.addEventListener('pointerup',()=>{
-  if(!swipe)return
-  const {row,dx}=swipe;cancelSwipe()
-  if(!row.isConnected)return
-  if(dx< -75) $('[data-act=rmf]',row)?.click()
-  if(dx>75) $('input:not(:checked)',row)?.click()
+document.addEventListener('pointercancel',e=>{
+  if(hold?.id===e.pointerId)cancelHold()
+  if(swipe?.id===e.pointerId)cancelSwipe()
+})
+document.addEventListener('pointerup',e=>{
+  if(hold?.id===e.pointerId){
+    const {button}=hold
+    cancelHold()
+    delete button.dataset.held
+  }
+  if(swipe?.id!==e.pointerId)return
+  const {row,dx}=swipe
+  cancelSwipe()
+  if(row.isConnected&&dx>=75&&!busy)$('[data-act=rmf],input:not(:checked)',row)?.click()
 })
 
-window.addEventListener('blur',cancelSwipe)
+window.addEventListener('blur',()=>{cancelHold();cancelSwipe()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelHold();cancelSwipe()}})
 let viewportTick=0
 function layoutViewport(){
   if(viewportTick)return

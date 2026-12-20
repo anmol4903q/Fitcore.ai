@@ -19,25 +19,94 @@ Object.assign(IC,{
 
 const mark='<svg width="25" height="25" viewBox="0 0 26 26" aria-hidden="true"><path fill="currentColor" d="M5 3h21l-3 6H2zm-3 9h18l-3 5H8l-3 7H0z"/></svg>FITCORE<b>.AI</b>'
 const goals={bulk:'Build muscle',cut:'Lose fat',maintain:'Stay fit',strength:'Build strength',endurance:'Improve endurance'}
-window.FitcoreUI=Object.freeze({html:esc,icon:ic,mark,goals:Object.freeze(goals)})
+const allowMotion=()=>!reduce.matches&&!root.classList.contains('instant')&&!document.hidden
+
+// Use the positions in the new layout, including a wrapped row on small phones.
+// Nothing from the outgoing page needs to be copied into the next one.
+function glide(from,to){
+  if(!from||!to||from===to||!allowMotion()||matchMedia('(forced-colors: active)').matches)return
+  const a=from.getBoundingClientRect(), b=to.getBoundingClientRect()
+  if(!a.width||!b.width||!a.height||!b.height)return
+  to.style.setProperty('--from-pill',`translate(${a.left-b.left}px,${a.top-b.top}px) scale(${a.width/b.width},${a.height/b.height})`)
+  to.classList.add('gliding')
+  const clear=()=>to.classList.remove('gliding')
+  to.addEventListener('animationend',clear,{once:true})
+  // A media change can cancel the animation before it sends an end event.
+  setTimeout(clear,500)
+}
+
+let reveal
+async function switchTheme(button){
+  const dark=root.dataset.theme!=='dark'
+  const apply=()=>{
+    root.dataset.theme=dark?'dark':'light'
+    button.classList.toggle('on',dark)
+    button.setAttribute('aria-checked',String(dark))
+  }
+  reveal?.skipTransition()
+  if(!document.startViewTransition||!allowMotion())return apply()
+  const box=button.getBoundingClientRect()
+  const x=box.left+box.width/2, y=box.top+box.height/2
+  const radius=Math.ceil(Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)))
+  root.style.setProperty('--origin',x+'px '+y+'px')
+  root.style.setProperty('--radius',radius+'px')
+  root.classList.add('theme-reveal')
+  try{
+    const current=document.startViewTransition(apply)
+    reveal=current
+    current.ready.catch(()=>{}) // The browser can skip snapshots on a hidden tab.
+    current.finished.finally(()=>{
+      if(reveal!==current)return
+      root.classList.remove('theme-reveal')
+      reveal=null
+    }).catch(()=>{})
+    // Saving the preference depends only on the update, not the reveal.
+    await current.updateCallbackDone
+  }catch{
+    root.classList.remove('theme-reveal')
+    apply()
+  }
+}
+reduce.addEventListener('change',()=>{if(reduce.matches)reveal?.skipTransition()})
+
+// draw() has replaced the busy button. The toast announces the result, so
+// keep its accessible name and dimensions stable during visual confirmation.
+function planReady(button) {
+  if (!button) return
+  const badge = document.createElement('span')
+  badge.className = 'plan-confirmed'
+  badge.setAttribute('aria-hidden', 'true')
+  badge.innerHTML = ic('check') + 'Plan ready'
+  button.append(badge)
+  const clear = () => {
+    badge.remove()
+    button.removeEventListener('click', clear)
+  }
+  button.addEventListener('click', clear)
+  setTimeout(clear, 1300)
+}
+
+window.FitcoreUI=Object.freeze({html:esc,icon:ic,mark,goals:Object.freeze(goals),glide,switchTheme,planReady})
 
 
 // Ignore an isolated slow frame during page load. Back off only for the
-// current burst of motion and recover on subsequent interactions.
+// current screen when several consecutive frames miss the budget.
 let sampling=false
 function sampleMotion(){
   if(sampling||reduce.matches||root.classList.contains('instant')||document.hidden)return
   sampling=true
-  let last=0,slow=0
+  let last=0,slow=0,frames=0
   function tick(time){
-    if(document.hidden||reduce.matches||!document.getAnimations().some(a=>a.playState==='running')){
+    if(!allowMotion()||(++frames%6===0&&!document.getAnimations().some(a=>a.playState==='running'))){
       sampling=false
       return
     }
     slow=last&&time-last>1000/24?slow+1:0
     if(slow>=3){
       root.classList.add('instant')
-      setTimeout(()=>root.classList.remove('instant'),600)
+      reveal?.skipTransition()
+      // A slow device should not restart every entrance when a timer expires.
+      // The next screen will assess its own frame budget.
       sampling=false
       return
     }
