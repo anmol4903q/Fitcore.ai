@@ -168,6 +168,49 @@ test('a password account cannot access Fitcore by claiming Google in editable me
   assert.deepEqual(requests, []);
 });
 
+test('a linked Google login keeps the original account ID only after API approval', async () => {
+  for (const deny of [true, false]) {
+    const { win, auth, requests, select } = shell();
+    auth.getUser = async () => ({data:{user:{
+      id:'alice', app_metadata:{provider:'email', providers:['email','google']}
+    }}});
+    requests.deny = deny;
+    let opened = null;
+    win.FitcoreStorage.open = async uid => { opened = uid; };
+    const identity = await select('alice');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, backend + '/user/sync');
+    assert.equal(requests[0].token, 'Bearer synthetic-alice');
+    if (deny) {
+      assert.equal(identity, null);
+      assert.equal(opened, null);
+      assert.equal(win.getLocalAuth(), null);
+    } else {
+      assert.equal(identity.uid, 'alice');
+      assert.equal(identity.provider, 'google');
+      assert.equal(opened, 'alice');
+    }
+  }
+});
+
+test('unknown or malformed linked providers never open account data', async () => {
+  for (const app_metadata of [
+    {provider:'email', providers:['email']},
+    {provider:'github', providers:['google']},
+    {provider:'email', providers:['email','google','github']},
+    {provider:'google', providers:['google','apple']},
+    {provider:'google', providers:null},
+    {provider:'email', providers:'google'},
+    {provider:'google', providers:[]}
+  ]) {
+    const { win, auth, requests, select } = shell();
+    auth.getUser = async () => ({data:{user:{id:'alice', app_metadata}}});
+    assert.equal(await select('alice'), null);
+    assert.equal(win.getLocalAuth(), null);
+    assert.deepEqual(requests, []);
+  }
+});
+
 test('a rejected sign-in method clears any stale token and never loads records', async () => {
   const {win, select, client} = shell();
   await select('alice');

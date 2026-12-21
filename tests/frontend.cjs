@@ -184,6 +184,11 @@ async function installFixtures(context) {
           fixture.plan = data.plan;
           return json({status:'saved'});
         case '/history': return json({ history: fixture.history || [] });
+        case '/clear':
+          assert.deepEqual(data, {page:'diet'});
+          if (fixture.clearOffline) return json({ error:'Please retry' }, 503);
+          state.delete('fitcore_diet_chat_v2');
+          return json({ status:'cleared' });
         case '/mood': {
           if (request.method() === 'GET') return json({ mood_log: fixture.moods });
           const existing = fixture.moods.find(row => row.date === data.date);
@@ -313,6 +318,8 @@ async function exercise(context, fixture) {
   const consent = lookup('#accept-policy');
   assert.ok(await action('google').isDisabled());
   assert.ok(!await consent.isChecked());
+  await page.locator('#loader').waitFor({ state: 'hidden' });
+  await lookup('#accept-policy:enabled').waitFor();
   for (const fragment of ['privacy', 'security']) {
     const [policy] = await Promise.all([
       context.waitForEvent('page'),
@@ -751,6 +758,8 @@ async function exercise(context, fixture) {
   assert.equal(await lookup('.reply th').count(), 3);
   assert.doesNotMatch(await lookup('.reply').last().innerText(), /[#|*]/);
   fixture.history = [{ role: 'assistant', content: fixture.reply }];
+  fixture.state.set('fitcore_diet_chat_v2','[{"role":"user","content":"Old message"}]');
+  fixture.state.set('fitcore_mental_chat_v2','[{"role":"user","content":"Other topic"}]');
   await page.reload();
   await visible('.reply table');
   await page.setViewportSize({width:320, height:670});
@@ -759,6 +768,22 @@ async function exercise(context, fixture) {
   await page.setViewportSize({width:1280,height:860});
   delete fixture.reply;
   delete fixture.history;
+  // Older members can have a saved chat copy without any messages in /history.
+  await lookup('[data-act=mode][data-v=Nutrition]').click();
+  await visible('[data-act=mode][data-v=Nutrition][aria-pressed=true]');
+  assert.equal(await lookup('#chat .reply, #chat .u').count(), 0);
+  fixture.clearOffline = true;
+  await action('clear').click();
+  await action('confirmClear').click();
+  await visible('.toast.show[data-kind=error]');
+  assert.ok(fixture.state.has('fitcore_diet_chat_v2'));
+  delete fixture.clearOffline;
+  await action('clear').click();
+  await action('confirmClear').click();
+  await lookup('.toast.show').filter({hasText:'Conversation cleared'}).waitFor();
+  assert.equal(await action('clear').count(),0);
+  assert.equal(fixture.state.has('fitcore_diet_chat_v2'),false);
+  assert.ok(fixture.state.has('fitcore_mental_chat_v2'));
   await lookup('[data-act=mode][data-v=Wellness]').click();
   await visible('[data-act=wellness]');
   const coachURL = page.url();

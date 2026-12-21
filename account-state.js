@@ -73,6 +73,12 @@
     }
     return {
       getItem: key => account?.loaded && account === active ? account.values.get(key) ?? null : null,
+      // The clear-chat RPC already deleted this row. Drop only our stale copy
+      // without issuing another delete that could erase a later update.
+      forgetCleared(key, previous) {
+        if (account?.loaded && account === active && !account.pending.has(key) &&
+            account.values.get(key) === previous) account.values.delete(key);
+      },
       editLog(day, action, item, optimistic) {
         if (!account?.loaded || account !== active) throw new Error('Sign in to save changes.');
         const logKey = ['drink', 'undo_drink'].includes(action) ? 'fitcore_water_v1' : 'fitcore_food_log_v1';

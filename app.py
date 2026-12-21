@@ -99,16 +99,32 @@ def unauthorized():
     }
 
 
+def has_google_identity(metadata):
+    """A linked Google identity can retain the original email provider."""
+    if not isinstance(metadata, dict) or metadata.get("provider") not in ("google", "email"):
+        return False
+    if "providers" not in metadata:
+        return metadata["provider"] == "google"
+    providers = metadata["providers"]
+    return (isinstance(providers, list) and "google" in providers
+            and all(provider in ("google", "email") for provider in providers))
+
+
 def google_session(user, token):
     """Check sign-in method only after Supabase has validated this exact token."""
-    if (user.get("app_metadata") or {}).get("provider") != "google":
+    if not has_google_identity(user.get("app_metadata")):
         return False
     try:
         _, payload, _ = token.split(".")
         claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        amr = claims.get("amr")
+        if not isinstance(amr, list):
+            return False
+        methods = {entry["method"] for entry in amr}
         return (claims.get("sub") == user["id"]
-                and claims.get("app_metadata", {}).get("provider") == "google"
-                and any(entry.get("method") == "oauth" for entry in claims.get("amr", [])))
+                and has_google_identity(claims.get("app_metadata"))
+                and "oauth" in methods
+                and methods.isdisjoint({"password", "otp", "recovery", "magiclink"}))
     except (AttributeError, ValueError, TypeError, KeyError):
         return False
 
@@ -215,7 +231,7 @@ training type, and days per week. Always align advice with their stated goal.
 
 Your specialities:
 • Build personalised 7-day workout plans (Push/Pull/Legs/Core/Rest structure)
-• Calculate macros using the Mifflin-St Jeor formula
+• Explain the calorie and macro targets saved in FitCore Nutrition
 • Evidence-based nutrition and supplement guidance
 • Mental wellness support: stress, sleep, anxiety, motivation
 • Track and respond to user progress
@@ -226,6 +242,9 @@ Response rules:
 • When generating weekly plans label every day clearly: "Monday — Push Day"
 • Include sets × reps and rest times for every exercise
 • Only discuss fitness, nutrition, and mental wellness
+• For daily calories and macros use only the current FitCore daily targets provided with this request. They supersede older chat messages.
+• Never recalculate a target, add a second goal adjustment or fill in missing numbers. Refer users to Nutrition for missing targets.
+• Saved targets are tracking settings. Do not endorse unsafe goals.
 • Never give medical diagnoses or replace professional medical advice
 """
 
@@ -319,7 +338,42 @@ def get_profile(user_id: str) -> dict:
     return profile
 
 
-def build_profile_context(user_id: str) -> str:
+def daily_target_context(user_id: str, profile: dict) -> str:
+    """Mirror loadMeals in fitcore-app.js, sending only the active numeric totals."""
+    custom_key, plan_key = "fitcore_macro_targets_v1", "fitcore_meal_plan_v1"
+    rows = (sb().table("account_page_state").select("key,value")
+            .eq("user_id", user_id).in_("key", [custom_key, plan_key]).execute().data)
+    saved = {row["key"]: row["value"] for row in rows}
+    # A custom entry replaces the entire plan, even if only one target is set.
+    custom = custom_key in saved
+    raw = saved.get(custom_key if custom else plan_key)
+    try:
+        targets = json.loads(raw) if isinstance(raw, str) else raw
+    except (ValueError, RecursionError):
+        return ""
+    if not isinstance(targets, dict):
+        return ""
+    if not custom:
+        meals = targets.get("meals")
+        if (not profile.get("goal") or profile["goal"] != targets.get("goal")
+                or profile.get("diet") not in ("vegan", "vegetarian", "mixed")
+                or profile["diet"] != targets.get("diet")
+                or not isinstance(meals, list) or len(meals) != 4
+                or not all(isinstance(m, dict) and isinstance(m.get("portions"), list) for m in meals)):
+            return ""
+    totals = []
+    for key in ("calories", "protein", "carbs", "fat"):
+        value = targets.get(key)
+        if amount(value, 99999) and value > 0:
+            unit = "kcal" if key == "calories" else "g " + key
+            totals.append(f"{value} {unit}")
+    if not totals:
+        return ""
+    source = "custom" if custom else "meal plan"
+    return f"FitCore daily targets ({source}): " + ", ".join(totals)
+
+
+def build_profile_context(user_id: str, *, include_targets: bool = False) -> str:
     """Build member-provided context for the user message."""
     p = get_profile(user_id)
     if not p:
@@ -355,6 +409,10 @@ def build_profile_context(user_id: str) -> str:
         parts.append(f"Level: {level_map.get(p['fitness_level'], p['fitness_level'])}")
     if p.get("days_per_week"):
         parts.append(f"Days/week: {p['days_per_week']}")
+    if include_targets:
+        targets = daily_target_context(user_id, p)
+        if targets:
+            parts.append(targets)
     if not parts:
         return ""
     return "User profile:\n" + "\n".join(f"  · {x}" for x in parts)
@@ -521,7 +579,7 @@ def chat():
         raise BadRequest()
     history = [{"role": item["role"], "content": item["content"]} for item in history[-20:]]
     try:
-        context = build_profile_context(user_id)
+        context = build_profile_context(user_id, include_targets=page in ("chat", "diet"))
     except (TypeError, ValueError, OverflowError):
         context = ""
     prompt = context + "\n\n" + message if context else message
@@ -562,13 +620,13 @@ def history_endpoint():
 
 @app.route("/clear", methods=["POST"])
 def clear_history():
-    data    = g.payload
-    user_id = g.user_id
-    page = data.get("page")
+    page = g.payload.get("page")
     if page not in CHAT_PAGES:
         raise BadRequest()
     try:
-        sb().table("messages").delete().eq("user_id", user_id).eq("page", page).execute()
+        result = sb().rpc("fitcore_clear_chat", {"p_page": page}).execute()
+        if result.data is not True:
+            return jsonify({"error": "Could not confirm chat removal. Please retry."}), 503
         return jsonify({"status": "cleared"})
     except (APIError, httpx.HTTPError) as error:
         return service_error(error)

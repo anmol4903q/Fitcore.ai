@@ -11,9 +11,9 @@ import app as service
 
 
 class SessionTests(unittest.TestCase):
-    def bearer(self, method="oauth", provider="google", owner=None):
-        claims = {"sub": owner or self.identity["id"], "amr": [{"method": method}],
-                  "app_metadata": {"provider": provider}}
+    def bearer(self, method="oauth", provider="google", owner=None, *, metadata=None, additional=()):
+        claims = {"sub": owner or self.identity["id"], "amr": [{"method": m} for m in (method, *additional)],
+                  "app_metadata": {"provider": provider} if metadata is None else metadata}
         encoded = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
         return "Bearer synthetic." + encoded + ".test"
 
@@ -68,6 +68,39 @@ class SessionTests(unittest.TestCase):
         self.identity["app_metadata"]["provider"] = "email"
         response = self.client.post("/chat", headers={"Authorization": self.bearer()}, json={"message": "hi"})
         self.assertEqual(response.status_code, 401)
+        self.assertEqual(self.databases, [])
+
+    def test_google_linked_email_account_requires_google_oauth_on_the_verified_token(self):
+        linked = {"provider": "email", "providers": ["email", "google"]}
+        self.identity["app_metadata"] = linked
+        for method in ("password", "otp", "recovery", "magiclink"):
+            for extra in ((), ("oauth",)):
+                token = self.bearer(method, metadata=linked, additional=extra)
+                response = self.client.post("/user/sync", headers={"Authorization": token})
+                self.assertEqual(response.status_code, 401)
+        self.assertEqual(self.databases, [])
+        token = self.bearer(metadata=linked, additional=("token_refresh", "totp"))
+        response = self.client.post("/user/sync", headers={"Authorization": token})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.auth_calls[-1].headers["Authorization"], token)
+        record = self.databases[-1][2].table.return_value.upsert.call_args.args[0]
+        self.assertEqual(record["id"], self.user_id)
+        self.assertEqual(record["provider"], "google")
+
+    def test_both_trusted_user_and_claims_require_an_unambiguous_google_identity(self):
+        good = {"provider": "google", "providers": ["google"]}
+        for bad in ({"provider": "email", "providers": ["email"]},
+                    {"provider": "github", "providers": ["google"]},
+                    {"provider": "google", "providers": ["google", "github"]},
+                    {"provider": "email", "providers": ["email", "google", "apple"]},
+                    {"provider": "google", "providers": None},
+                    {"provider": "email", "providers": "google"},
+                    {"provider": "google", "providers": []}):
+            for user, claims in ((good, bad), (bad, good)):
+                self.identity["app_metadata"] = user
+                token = self.bearer(metadata=claims)
+                response = self.client.post("/user/sync", headers={"Authorization": token})
+                self.assertEqual(response.status_code, 401)
         self.assertEqual(self.databases, [])
 
     def test_public_health_does_not_open_a_database(self):

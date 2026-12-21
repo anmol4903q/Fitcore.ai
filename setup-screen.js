@@ -146,7 +146,7 @@
     renderOptions('place', original.training_type);
     renderOptions('days', original.days_per_week || 4);
     if (aiUnavailable && !editing) {
-      byId('training').querySelector('p').textContent = 'AI is offline in this preview. Add exercises manually after saving.';
+      byId('training').querySelector('p').textContent = 'AI is offline. You can add exercises manually after saving.';
       button('applysetup').textContent = 'Save profile';
       button('saveonly').remove();
     }

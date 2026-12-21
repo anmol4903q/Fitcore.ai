@@ -44,6 +44,25 @@ class PreviewTests(unittest.TestCase):
             with self.subTest(keys=list(change)), self.assertRaises(RuntimeError):
                 preview.settings(self.env | change)
 
+    def test_public_policy_and_preview_describe_their_own_hosts(self):
+        public = (preview.ROOT / "policy.html").read_text(encoding="utf-8")
+        self.assertIn("GitHub Pages", public)
+        self.assertIn("Render hosts its API", public)
+        self.assertNotIn("preview", public.lower())
+        self.assertNotIn("sample fitness data", public)
+        with patch.dict(os.environ, self.env, clear=True), patch.multiple(
+            app, SUPABASE_URL=preview.PREVIEW_PROJECT, SUPABASE_KEY=self.env["SUPABASE_ANON_KEY"],
+            ALLOWED_ORIGINS=set()
+        ):
+            hosted = Client(preview.build()).get("/policy.html").get_data(as_text=True)
+        self.assertIn("Use sample fitness data", hosted)
+        self.assertIn("Render hosts this preview", hosted)
+        self.assertNotIn("GitHub Pages", hosted)
+        for policy in (public, hosted):
+            self.assertIn("General and Nutrition chats", policy)
+            self.assertIn("copies saved by earlier versions", policy)
+            self.assertIn("policy version you accepted", policy)
+
     def test_separate_api_config_and_public_assets(self):
         with patch.dict(os.environ, self.env, clear=True), patch.multiple(
             app, SUPABASE_URL=preview.PREVIEW_PROJECT, SUPABASE_KEY=self.env["SUPABASE_ANON_KEY"],

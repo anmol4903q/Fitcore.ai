@@ -33,7 +33,7 @@
 
     <section id="privacy">
       <h2>Privacy Policy</h2>
-      <p class="notice">This preview is for testing. Use sample fitness data. Keep sensitive medical details, passwords and other people’s private information out of the app.</p>
+      <p class="notice">Keep sensitive medical details, passwords and other people’s private information out of the app.</p>
       <h3>Account and profile</h3>
       <p>Google and Supabase handle sign-in. We use your account ID, email, name and profile picture URL, when available, to identify your account and display your profile. FitCore never asks for your Google password.</p>
       <p>We save the details you enter, including your nickname, age, gender, measurements, units, goal, experience, equipment, training schedule, activity level, calorie equation and food preference. These help tailor your workouts and meal plan.</p>
@@ -42,9 +42,10 @@
       <p>The meal planner calculates portions, calories and macros in your browser and saves the result to your account. A suggested meal only counts toward your food log when you add it. Estimates are for general fitness planning. Check ingredients and seek professional advice for medical or dietary needs.</p>
       <h3>What goes to AI Coach</h3>
       <p>When you send a message, FitCore sends Groq your message, up to 20 recent messages from that topic and relevant profile details. These can include your name or nickname, age, gender, height, weight, goal, food preference and training details. Generating an AI workout also sends a request built from your profile.</p>
+      <p>For General and Nutrition chats, FitCore also sends Groq your daily targets for calories, protein, carbs and fat when available. This helps Coach use the same numbers you see in Nutrition.</p>
       <p>FitCore saves prompts and responses to your chat history. A request may remain there even if the reply fails. Mood notes and journal entries stay separate from Coach unless you include them in a message. You can skip the AI workout and use the tracking tools without sending a chat.</p>
       <h3>Services that process data</h3>
-      <p>Render hosts this preview and its API. Supabase handles accounts and cloud storage. Google provides sign-in. The browser downloads the Supabase software library from jsDelivr. These services may receive technical information such as your IP address, request times and browser details. Groq processes AI requests and usage information under its <a href="https://console.groq.com/docs/your-data" target="_blank" rel="noopener noreferrer">data practices</a>.</p>
+      <p>GitHub Pages serves the FitCore website and Render hosts its API. Supabase handles accounts and cloud storage. Google provides sign-in. The browser downloads the Supabase software library from jsDelivr. These services may receive technical information such as your IP address, request times and browser details. Groq processes AI requests and usage information under its <a href="https://console.groq.com/docs/your-data" target="_blank" rel="noopener noreferrer">data practices</a>.</p>
       <p>This version has no advertising or third-party analytics integration. Service providers may maintain their own operational logs or backups.</p>
       <h3>Browser storage</h3>
       <p>Your browser keeps session credentials and your account ID to keep you signed in across tabs and refreshes. It also remembers light or dark mode so the first screen matches. Signing out clears these items on this browser. During Google sign-in, the tab temporarily holds a verification code helper, the return page and the policy version you accepted. FitCore checks this version on return and does not keep a permanent acceptance record.</p>
@@ -62,7 +63,8 @@
 
     <section id="controls">
       <h2>Your controls and retention</h2>
-      <p>Edit your details in Profile, change targets in Nutrition and remove items from today’s food log. Clear chat removes the selected conversation from FitCore. A separately saved training plan remains available.</p>
+      <p>Edit your details in Profile, change targets in Nutrition and remove items from today’s food log.</p>
+      <p>When FitCore confirms that you’ve cleared a chat, it has removed the selected conversation and any copies saved by earlier versions of FitCore from the active cloud database. Other topics and separately saved training plans remain available.</p>
       <p>Signing out ends your browser session and leaves your cloud records in place. FitCore has no automatic expiry schedule for these records. To permanently remove your FitCore account, open <strong>Profile → Settings → Delete account</strong>, type <strong>DELETE</strong> and confirm. This removes your FitCore sign-in and your linked profile, plans, logs, conversations, journal entries, preferences and sessions from the active database. Your Google account is unaffected.</p>
       <p>Signing in with Google again creates a new FitCore account. Deletion cannot recall information already sent to providers. Their logs and backups follow their own retention practices.</p>
       <p>You can decline these policies by leaving the checkbox empty. New Google sign-ins require acceptance. An existing session continues until it ends or you sign out.</p>

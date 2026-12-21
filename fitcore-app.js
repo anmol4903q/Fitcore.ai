@@ -9,6 +9,7 @@ const root = document.documentElement
 const account = getLocalAuth()
 const PAGES = [["index.html","dash","Dashboard"],["coach.html","coach","AI Coach"],["workout.html","work","Workouts"],["diet.html","nut","Nutrition"],["progress.html","prog","Progress"],["profile.html","prof","Profile"]]
 const channels = ['chat','workout','diet','mental']
+const legacyChatKeys = ['fitcore_chat_v5','fitcore_workout_chat_v2','fitcore_diet_chat_v2','fitcore_mental_chat_v2']
 const modes = ['General','Workout','Nutrition','Wellness']
 const suggestions = [
   ['Plan my week','How can I build a habit?','Ideas for a rest day'],
@@ -479,7 +480,8 @@ const views={
   },
   coach(){
     const list=S.messages[S.mode]
-    return header('AI Coach',aiUnavailable?'AI is offline in this preview. You can still review saved messages.':'Choose a topic for your conversation.',list.length?'<button class="textlink" data-act="clear">Clear chat</button>':'')+
+    const canClear=list.length || fitcoreState.getItem(legacyChatKeys[S.mode])!==null
+    return header('AI Coach',aiUnavailable?'AI is offline. You can still review saved messages.':'Choose a topic for your conversation.',canClear?'<button class="textlink" data-act="clear">Clear chat</button>':'')+
     `<div class="coachbox">${seg(modes,modes[S.mode],'mode')}
     ${S.mode===3?`<button class="well-link" data-act="wellness" aria-haspopup="dialog">${ic('cal')} Open mood log and journal ${ic('arrow')}</button>`:''}<div class="chat" id="chat" role="log"><div class="bub">${ic('sparkle')} Hi ${esc(S.name)}! ${['Ask me about today’s activity or your plan.','Let’s look at your training.','Ask about your meals, water or macros.','Ready for a short break?'][S.mode]}</div>${list.map(messageBubble).join('')}${pending===S.mode?'<div class="bub skel">Typing…</div>':''}</div>
     ${aiUnavailable?'':`<div class="sug">${suggestions[S.mode].map(s=>`<button data-act="sug">${esc(s)}</button>`).join('')}</div>
@@ -492,7 +494,7 @@ const views={
       <div class="plan-controls">
       <button class="btn s goal" data-act="editgoal" title="Edit your goal in profile setup">${ic('work')} ${esc(S.goal)}</button>
       </div>
-      <button class="pbtn" data-act="gen" ${aiUnavailable?'disabled title="AI is offline in this preview"':''}><span class="lbl">${aiUnavailable?'AI offline':pendingPlan?'Retry save':'Generate plan'}</span><i class="fill"></i></button>
+      <button class="pbtn" data-act="gen" ${aiUnavailable?'disabled title="AI is offline"':''}><span class="lbl">${aiUnavailable?'AI offline':pendingPlan?'Retry save':'Generate plan'}</span><i class="fill"></i></button>
     </div><div class="grid training">${checklist()}
     <section class="card"><div class="row spread">${title('cal','Training plan')}
     <button class="textlink" data-act="filter">${activeFilter?'All days':'Favourites'}</button></div>
@@ -955,7 +957,7 @@ document.addEventListener('click',event=>{
   if(act==='menu') return toggleMenu(button)
   if(act==='leave') return supabaseSignOut().catch(()=>toast('Couldn’t sign out. Please retry.','error'))
   if(act==='editgoal'||act==='editsetup') return location.assign('profile-setup.html?edit=1')
-  if(act==='clear') return dialog('Clear conversation?','This removes the messages for this topic from your account.','Clear','confirmClear')
+  if(act==='clear' && !busy) return dialog('Clear conversation?','This removes all messages for this topic, including any copy saved by an older version of FitCore.','Clear','confirmClear')
   if(act==='sug') {
     $('#cm').value=button.textContent
     $('#cm').focus()
@@ -1033,7 +1035,10 @@ document.addEventListener('click',event=>{
       }
       case 'confirmClear': {
         modal.close()
-        await request('/clear',{page:channels[S.mode]})
+        const key=legacyChatKeys[S.mode], previous=fitcoreState.getItem(key)
+        const result=await request('/clear',{page:channels[S.mode]})
+        if(result.status!=='cleared')throw new Error('Could not confirm chat removal.')
+        fitcoreState.forgetCleared(key,previous)
         S.messages[S.mode]=[]
         draw()
         toast('Conversation cleared.')

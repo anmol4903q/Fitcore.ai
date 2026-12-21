@@ -237,6 +237,16 @@
     return null;
   }
 
+  // A Google-linked account may retain email as its original provider.
+  // The API still checks the sign-in method on this token before opening data.
+  function hasGoogleIdentity(metadata) {
+    if (!['google', 'email'].includes(metadata?.provider)) return false;
+    if (!Object.hasOwn(metadata, 'providers')) return metadata.provider === 'google';
+    const { providers } = metadata;
+    return Array.isArray(providers) && providers.includes('google') &&
+      providers.every(provider => provider === 'google' || provider === 'email');
+  }
+
   async function prepareAccount(session, epoch) {
     const { data, error } = await getClient().auth.getUser(session.access_token);
     if (epoch !== generation) return null;
@@ -251,15 +261,14 @@
       throw new Error('Unable to verify this account.');
     }
     const meta = user.user_metadata || {};
-    const provider = user.app_metadata?.provider;
-    if (provider !== 'google') {
+    if (!hasGoogleIdentity(user.app_metadata)) {
       await signOut();
       return null;
     }
     const name = [meta.full_name, meta.name, meta.display_name, user.email?.split('@')[0]]
       .find(value => typeof value === 'string' && value.trim());
     const snapshot = Object.freeze({
-      uid: user.id, email: user.email || '', provider, mode: provider,
+      uid: user.id, email: user.email || '', provider: 'google', mode: 'google',
       name: name?.trim().slice(0, 120) || 'Member',
       picture: avatarUrl(meta.avatar_url || meta.picture),
     });

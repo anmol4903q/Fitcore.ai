@@ -58,6 +58,11 @@ def build():
         if name == "auth.html":
             source = source.replace("Your progress stays with your account.",
                                     "Preview · Use a separate test account and fictional fitness data.")
+        elif name == "policy.html":
+            source = source.replace('<p class="notice">',
+                                    '<p class="notice">This preview is for testing. Use sample fitness data. ', 1)
+            source = source.replace("GitHub Pages serves the FitCore website and Render hosts its API.",
+                                    "Render hosts this preview and its API.", 1)
         # Recompute the policy from the served page. Only this origin and the
         # preview Auth/Data API may receive requests from the browser.
         pages[name] = protected_page(source, PREVIEW_PROJECT)

@@ -45,7 +45,7 @@
     google.removeAttribute('aria-busy');
     status.textContent = enabled
       ? 'Sign in or create an account with Google.'
-      : 'Google sign-in is not available in this preview yet. Refresh once setup is complete.';
+      : 'Google sign-in is not available right now. Refresh the page to try again.';
     if (window.parent.fitcoreAccountDeleted) {
       status.textContent = 'Your FitCore account was deleted. Signing in again creates a new account.';
       delete window.parent.fitcoreAccountDeleted;

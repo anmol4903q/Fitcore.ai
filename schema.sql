@@ -324,7 +324,7 @@ AS $$
 BEGIN
   -- Keep password and email-link signups out even if the Email provider is
   -- accidentally enabled in the dashboard. Auth itself stores the Google email.
-  IF NEW.raw_app_meta_data ->> 'provider' = 'email' THEN
+  IF NEW.raw_app_meta_data ->> 'provider' IS DISTINCT FROM 'google' THEN
     RAISE EXCEPTION 'Use Google to sign in.';
   END IF;
   INSERT INTO public.users (id) VALUES (NEW.id) ON CONFLICT (id) DO NOTHING;
@@ -340,6 +340,34 @@ CREATE TRIGGER fitcore_create_user AFTER INSERT ON auth.users
 INSERT INTO public.users (id)
   SELECT id FROM auth.users
   ON CONFLICT (id) DO NOTHING;
+
+CREATE SCHEMA IF NOT EXISTS fitcore_private;
+REVOKE ALL ON SCHEMA fitcore_private FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA fitcore_private TO authenticated;
+
+-- A Google identity can be linked to an earlier email-only account. Never
+-- decide from an email address or user-editable metadata. Require OAuth too.
+CREATE OR REPLACE FUNCTION fitcore_private.is_google_oauth(claims jsonb)
+RETURNS boolean
+LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path = ''
+AS $$
+  WITH fields AS (
+    SELECT claims->'app_metadata'->>'provider' AS provider,
+           claims->'app_metadata'->'providers' AS providers,
+           claims->'amr' AS methods
+  )
+  SELECT coalesce(
+    provider IN ('google','email')
+    AND ((providers IS NULL AND provider = 'google')
+      OR (providers @> '["google"]'::jsonb AND providers <@ '["google","email"]'::jsonb))
+    AND methods @> '[{"method":"oauth"}]'::jsonb
+    AND NOT jsonb_path_exists(methods,
+      '$[*].method ? (@ == "password" || @ == "otp" || @ == "recovery" || @ == "magiclink")'),
+    false)
+  FROM fields;
+$$;
+REVOKE ALL ON FUNCTION fitcore_private.is_google_oauth(jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION fitcore_private.is_google_oauth(jsonb) TO authenticated;
 
 -- Restrict SQL privileges as well as the row-level filters. Reinstall only
 -- Fitcore's policies; preserve independently configured policies on existing tables.
@@ -369,10 +397,8 @@ BEGIN
     EXECUTE format('DROP POLICY IF EXISTS fitcore_google_required ON public.%I', table_name);
     EXECUTE format(
       $policy$CREATE POLICY fitcore_google_required ON public.%I AS RESTRICTIVE FOR ALL TO authenticated
-        USING ((SELECT auth.jwt() -> 'app_metadata' ->> 'provider' = 'google'
-                AND auth.jwt() -> 'amr' @> '[{"method":"oauth"}]'::jsonb))
-        WITH CHECK ((SELECT auth.jwt() -> 'app_metadata' ->> 'provider' = 'google'
-                     AND auth.jwt() -> 'amr' @> '[{"method":"oauth"}]'::jsonb))$policy$,
+        USING ((SELECT fitcore_private.is_google_oauth(auth.jwt())))
+        WITH CHECK ((SELECT fitcore_private.is_google_oauth(auth.jwt())))$policy$,
       table_name
     );
     -- A restrictive policy keeps any additional permissive policy from widening ownership.
@@ -397,10 +423,6 @@ $$;
 
 -- Account removal is a single transaction. Each FitCore record cascades
 -- from auth.users through public.users. Never grant clients direct Auth access.
-CREATE SCHEMA IF NOT EXISTS fitcore_private;
-REVOKE ALL ON SCHEMA fitcore_private FROM PUBLIC, anon, authenticated;
-GRANT USAGE ON SCHEMA fitcore_private TO authenticated;
-
 CREATE OR REPLACE FUNCTION fitcore_private.delete_own_account(p_confirmation text, p_expected_user uuid)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -414,12 +436,12 @@ BEGIN
   -- Only the verified identity is ever used as the deletion target.
   IF caller IS NULL OR caller IS DISTINCT FROM p_expected_user
      OR p_confirmation IS DISTINCT FROM 'DELETE'
-     OR (claims -> 'app_metadata' ->> 'provider') IS DISTINCT FROM 'google'
-     OR (claims -> 'amr' @> '[{"method":"oauth"}]'::jsonb) IS NOT TRUE THEN
+     OR NOT fitcore_private.is_google_oauth(claims) THEN
     RAISE EXCEPTION 'Account confirmation required' USING ERRCODE = '42501';
   END IF;
   DELETE FROM auth.users AS u
-  WHERE u.id = caller AND u.raw_app_meta_data ->> 'provider' = 'google'
+  WHERE u.id = caller
+    AND fitcore_private.is_google_oauth(jsonb_set(claims, '{app_metadata}', u.raw_app_meta_data))
     AND EXISTS (
       SELECT 1 FROM auth.sessions AS s
       WHERE s.id = (claims ->> 'session_id')::uuid AND s.user_id = caller
@@ -442,5 +464,34 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION public.fitcore_delete_account(text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fitcore_delete_account(text, uuid) TO authenticated;
+
+-- Clear the selected conversation and the copy saved by older screens together.
+-- The caller may choose a topic, never an owner, table or storage key.
+CREATE OR REPLACE FUNCTION public.fitcore_clear_chat(p_page text)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
+AS $$
+DECLARE
+  member_id uuid := auth.uid();
+  legacy_key text := CASE p_page
+    WHEN 'chat' THEN 'fitcore_chat_v5'
+    WHEN 'workout' THEN 'fitcore_workout_chat_v2'
+    WHEN 'diet' THEN 'fitcore_diet_chat_v2'
+    WHEN 'mental' THEN 'fitcore_mental_chat_v2'
+  END;
+BEGIN
+  IF member_id IS NULL OR NOT fitcore_private.is_google_oauth(auth.jwt()) THEN
+    RAISE EXCEPTION 'Sign in to clear a conversation' USING ERRCODE = '42501';
+  END IF;
+  IF legacy_key IS NULL THEN
+    RAISE EXCEPTION 'Unknown chat topic' USING ERRCODE = '22023';
+  END IF;
+  DELETE FROM public.messages WHERE user_id = member_id AND page = p_page;
+  DELETE FROM public.account_page_state WHERE user_id = member_id AND key = legacy_key;
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.fitcore_clear_chat(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fitcore_clear_chat(text) TO authenticated;
 
 COMMIT;
