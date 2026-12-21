@@ -184,13 +184,35 @@ nav.seg a,.seg .on{font-weight:560}
 @media(max-width:760px){.identity[aria-current=page]:focus-visible{outline-offset:-4px;outline-color:var(--ak)}}
 .foodform{display:grid;grid-template-columns:1.8fr repeat(4,1fr) auto;align-items:end;gap:10px;margin-bottom:14px}
 .foodform button{min-height:46px}
+.plan-summary>.row{flex-wrap:wrap}
+.plan-summary>.m{margin-top:4px}
+.menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0 4px}
+.menu-grid article{display:flex;flex-direction:column;padding:16px;background:var(--s);border-radius:12px}
+.menu-grid strong{font-size:var(--small);color:var(--a)}
+.menu-grid h3{margin:10px 0 5px;color:var(--t);font-size:var(--lead);font-weight:660}
+.menu-grid p.fine{margin-top:auto;padding-top:10px}
+.manual-targets{padding:12px 0 6px}
+.plan-summary details p{margin-bottom:10px}
+.plan-summary>.fine{display:block;margin-top:4px}
+@media(max-width:680px){.menu-grid{grid-template-columns:minmax(0,1fr)}.menu-grid article{padding:14px}}
 .meals .swi{padding-block:8px}
 .meals .ib{margin-right:-8px}
 .pairs .big{margin:14px 0 6px}
 p.fine{margin-top:12px}
-.plot{position:relative;height:180px;margin:18px 5px 7px}
-.plot svg{width:100%;height:100%;overflow:visible}
-.plot i{position:absolute;width:8px;height:8px;background:var(--a);border:1.5px solid var(--bg);border-radius:50%;transform:translate(-50%,-50%)}
+.plot{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:clamp(138px,20vw,200px) 1.5em;row-gap:14px;margin:26px 0 0;padding-right:8px}
+.plot-scale{display:flex;flex-direction:column;justify-content:space-between;line-height:0;text-align:right;padding-right:14px}
+.plot-area,.plot-days{grid-column:2;position:relative}
+.plot-area{display:grid;place-items:center}
+.plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.plot-empty{position:relative;background:var(--bg);padding:6px 10px;font-size:var(--body)}
+.plot i{position:absolute;width:9px;height:9px;background:var(--a);border:1.5px solid var(--bg);border-radius:50%;transform:translate(-50%,-50%)}
+.plot i:last-child{width:12px;height:12px;box-shadow:0 0 0 4px color-mix(in srgb,var(--a) 12%,transparent)}
+@media(max-width:480px){.plot[data-range="30d"] i:not(:last-child){width:7px;height:7px;border-width:1px}}
+.plot-days{container-type:inline-size}
+.plot-days span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
+.plot-days span:first-child{transform:none}
+.plot-days span:last-child{left:auto!important;right:0;transform:none}
+@container (max-width:440px){.plot-days span:not(:first-child,:nth-child(4),:last-child){display:none}}
 .loglist{margin-top:16px;border-top:1px solid var(--b)}
 .loglist summary{color:var(--a);font-weight:610;padding:14px 0 4px;min-height:44px}
 .loglist ul{list-style:none;padding:0}
@@ -229,6 +251,28 @@ p.fine{margin-top:12px}
 .previewline{display:flex;align-items:center;gap:8px}
 .google{background:var(--bg);color:var(--t);border:1px solid var(--line);width:100%;min-height:48px;gap:11px}
 .google svg{flex:none}
+.google:disabled{background:var(--s);border-color:var(--b);color:var(--m);opacity:1}
+.google:disabled svg{opacity:.55}
+.policy-check{display:flex;align-items:flex-start;gap:10px;line-height:1.6;margin:0 0 16px;cursor:pointer}
+.policy-check input{flex:none;width:19px;height:19px;margin-top:2px;cursor:pointer}
+.policy-check a{white-space:nowrap}
+.policy-check a,.policy main a,.policy-links a{color:var(--a);font-weight:620;text-decoration:underline;text-underline-offset:3px}
+.policy-links{display:flex;gap:18px;flex-wrap:wrap;padding:14px 0}
+body.policy{display:block;height:auto;min-height:100svh;overflow:visible;font-size:var(--lead);line-height:1.7}
+html:has(body.policy){height:auto;scroll-padding-top:20px}
+.policy header,.policy main{max-width:752px;margin-inline:auto;padding-inline:clamp(18px,5vw,42px)}
+.policy header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:22px}
+.policy header .textlink{font-size:var(--body)}
+.policy main{padding-block:clamp(20px,5vw,62px) 72px}
+.policy h1{margin:6px 0 12px}
+.policy h2{font-size:var(--title);margin-block:36px 16px}
+.policy h3{font-weight:660;color:var(--t);font-size:var(--lead);margin-block:22px 5px}
+.policy main p{color:var(--m);margin-bottom:12px}
+.policy main nav{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:18px;font-size:var(--body)}
+.policy main nav a{display:inline-flex;align-items:center;min-height:42px}
+.policy main .notice{background:var(--s);padding:14px 18px;border-radius:12px;color:var(--t)}
+.policy main>.fine{font-weight:610}
+@media(max-width:370px){.policy .logo img{width:100px}}
 .field{margin-top:16px}
 .entry .mainlink{min-height:48px;width:100%;margin:24px 0 0}
 .setup-entry .switchline{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--m);margin-top:12px;flex-wrap:wrap}
@@ -236,6 +280,9 @@ p.fine{margin-top:12px}
 .privacy{text-align:center}
 .setup-screen{max-width:1440px;margin:auto}
 .setup-entry{max-width:482px}
+.setup-entry :is(#diet,#activity){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.estimate{display:grid;gap:6px;margin-top:16px;background:var(--s);border-radius:12px;padding:14px}
+.estimate strong{font-weight:630}
 .setup-entry>.bar{height:4px;margin:13px 0 30px}
 .inputline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
 .pickgroup{border:0;padding:0;margin:18px 0 0}
@@ -256,6 +303,13 @@ dialog{margin:auto;width:min(420px,92%);padding:22px}
 dialog::backdrop{background:#06183b73}
 dialog p{margin:12px 0 24px}
 dialog .ib{margin-right:-7px}
+.account-actions{border-top:1px solid var(--b);padding-top:14px}
+.textlink.danger{color:var(--bad)}
+.btn.danger{background:var(--bad);color:var(--bg)}
+#delete-account .row{margin-top:18px}
+#delete-account .btn{padding-inline:12px}
+#delete-account .btn:disabled{opacity:.5}
+@media(max-width:365px){#delete-account .btn{width:100%}}
 @media (min-width:761px) and (max-width:1150px){
  aside{width:190px;padding-inline:19px}
  .home{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -433,7 +487,7 @@ body.keyboard .toast{bottom:12px}
 }
 
 /* Keep a home link in the header when the full sidebar isn't visible. */
-html:not([data-fitcore-access]){visibility:hidden}
+html:not([data-fitcore-access],[data-public-policy]){visibility:hidden}
 .top .logo{display:none}
 .nosb .top .logo{display:flex}
 .plan-controls .goal{display:inline-flex;align-items:center;gap:9px}
@@ -444,7 +498,35 @@ html:not([data-fitcore-access]){visibility:hidden}
 #exerciseform .btn{padding-inline:12px}
 [data-act=retry],.error{color:var(--bad)}
 .status{padding:24px 0;color:var(--m)}
-.bub{white-space:pre-wrap}
+.bub.reply{white-space:normal;line-height:1.6;max-width:min(100%,76ch)}
+.reply>:is(h2,h3,h4){color:var(--t);margin:0;font-weight:680}
+.reply>*+*{margin-top:.8em}
+.reply>*+:is(h2,h3,h4){margin-top:1.15em}
+.reply>:is(h2,h3,h4)+*{margin-top:.35em}
+.reply :is(ul,ol){padding-inline-start:1.45em}
+.reply li+li{margin-top:.32em}
+.reply li::marker{color:var(--a);font-weight:650}
+.reply blockquote{padding-left:12px;border-left:3px solid var(--line);color:var(--m)}
+.reply pre{white-space:pre-wrap;padding:10px;background:var(--s2);border-radius:9px}
+.reply :not(pre)>code{background:var(--s2);border-radius:4px;padding:1px 4px}
+.reply hr{border:0;border-top:1px solid var(--line)}
+.coach-table{overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.coach-table table{width:100%;border-collapse:collapse;text-align:left;line-height:1.45}
+.coach-table :is(th,td){padding:9px 12px;vertical-align:top}
+.coach-table th{background:var(--s2);font-weight:650}
+.coach-table td{border-top:1px solid var(--b)}
+.coach-table [data-align=right]{text-align:right}
+.coach-table [data-align=center]{text-align:center}
+@media(max-width:580px){
+ .bub.reply:has(table){width:100%}
+ .coach-table :is(th,td){padding:7px 9px}
+ .coach-table:has(th:nth-child(3)) :is(table,tbody,tr,td){display:block;text-align:left}
+ .coach-table:has(th:nth-child(3)) thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .coach-table:has(th:nth-child(3)) tr{padding:6px 0}
+ .coach-table:has(th:nth-child(3)) tr+tr{border-top:1px solid var(--line)}
+ .coach-table:has(th:nth-child(3)) td{padding:4px 10px;border:0}
+ .coach-table:has(th:nth-child(3)) td::before{content:attr(data-label);display:inline-block;min-width:36%;color:var(--m);font-size:var(--small);font-weight:620;padding-right:8px}
+}
 .summary-list .li{justify-content:space-between}
 .summary-list .li strong{text-align:right}
 .training .routine summary{min-height:48px}

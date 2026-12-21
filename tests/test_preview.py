@@ -69,6 +69,10 @@ class PreviewTests(unittest.TestCase):
                 self.assertNotIn(self.env["GROQ_API_KEY"], text)
                 self.assertIn("noindex", response.headers["X-Robots-Tag"])
                 self.assertIn('<link rel="icon" href="logo.png">', text)
+            for script in ["coach-format.js", "fitcore-menu.js", "nutrition.js"]:
+                with client.get("/" + script) as response:
+                    self.assertEqual(response.status_code, 200)
+                    self.assertIn("javascript", response.mimetype)
             for asset in ["logo.png", "fitcore-light.png", "fitcore-dark.png",
                           "loader-dark.gif", "loader-light.gif", "Fitcore-Preview.png"]:
                 response = client.get("/" + asset)

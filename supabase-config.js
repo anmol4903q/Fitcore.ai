@@ -55,6 +55,8 @@
   // Retire old login markers without touching feature records saved by older versions.
   const projectRef = new URL(projectUrl).hostname.split('.')[0];
   const sessionKey = 'fitcore-' + projectRef + '-session-v2';
+  const policyKey = sessionKey + '-accepted-policy';
+  const policyVersion = '2026-12-21';
   const tokenKey = 'sb-' + projectRef + '-auth-token';
   const legacyAuthKeys = ['fitcore_auth_v3', 'fitcore_session_v1', 'fitcore_user_id',
     tokenKey, tokenKey + '-code-verifier', tokenKey + '-user'];
@@ -181,7 +183,10 @@
     const {code} = callback;
     callback = null;
     try {
-      if (!code || code.length > 2048) throw new Error();
+      // Only exchange a code from a sign-in started after accepting this policy.
+      const accepted = window.sessionStorage.getItem(policyKey);
+      window.sessionStorage.removeItem(policyKey);
+      if (!code || code.length > 2048 || accepted !== policyVersion) throw new Error();
       const {data, error} = await getClient().auth.exchangeCodeForSession(code);
       if (error || !data?.session?.access_token) throw new Error();
     } catch {
@@ -305,7 +310,8 @@
     return promise;
   }
 
-  async function google() {
+  async function google(accepted) {
+    if (accepted !== true) throw new Error('Accept the Privacy and Security Policy to continue.');
     if (settings.googleEnabled === false || !storage) throw new Error('Google sign-in requires site storage.');
     const redirectTo = new URL('app.html', window.location.href).href;
     const { data, error } = await getClient().auth.signInWithOAuth({
@@ -318,7 +324,25 @@
       throw new Error('Unable to start Google sign-in.');
     }
     window.rememberFitcoreDestination();
+    window.sessionStorage.setItem(policyKey, policyVersion);
     window.location.assign(target.href);
+  }
+
+  async function deleteAccount(owner, confirmation) {
+    if (!owner || owner !== identity || confirmation !== 'DELETE' || storedOwner() !== owner.uid) {
+      throw new Error('Confirm removal of the signed-in account.');
+    }
+    const epoch = generation;
+    const { data, error } = await getClient().rpc('fitcore_delete_account', {
+      p_confirmation: confirmation, p_expected_user: owner.uid
+    });
+    if (error || data !== true) throw new Error('Could not confirm account deletion.');
+    if (generation !== epoch || owner !== identity) return;
+    // The database already removed the session. Drop local credentials directly
+    // instead of trying to save pending data or revoke a now-missing session.
+    if (storedOwner() === owner.uid) storage.removeItem(sessionKey);
+    window.fitcoreAccountDeleted = true;
+    clearAccount(true);
   }
 
   async function signOut() {
@@ -345,7 +369,7 @@
   }
 
   expose(Object.freeze({
-    backendUrl, client: getClient, ready, google, signOut,
+    backendUrl, client: getClient, ready, google, signOut, deleteAccount,
     getIdentity: () => identity, fetch: authenticatedFetch,
     onSessionEnd(handler) { ended.add(handler); return () => ended.delete(handler); },
   }));

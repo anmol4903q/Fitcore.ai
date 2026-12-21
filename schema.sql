@@ -395,4 +395,52 @@ BEGIN
 END;
 $$;
 
+-- Account removal is a single transaction. Each FitCore record cascades
+-- from auth.users through public.users. Never grant clients direct Auth access.
+CREATE SCHEMA IF NOT EXISTS fitcore_private;
+REVOKE ALL ON SCHEMA fitcore_private FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA fitcore_private TO authenticated;
+
+CREATE OR REPLACE FUNCTION fitcore_private.delete_own_account(p_confirmation text, p_expected_user uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE
+  caller uuid := auth.uid();
+  claims jsonb := auth.jwt();
+BEGIN
+  -- The supplied ID guards against a tab switching accounts during confirmation.
+  -- Only the verified identity is ever used as the deletion target.
+  IF caller IS NULL OR caller IS DISTINCT FROM p_expected_user
+     OR p_confirmation IS DISTINCT FROM 'DELETE'
+     OR (claims -> 'app_metadata' ->> 'provider') IS DISTINCT FROM 'google'
+     OR (claims -> 'amr' @> '[{"method":"oauth"}]'::jsonb) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Account confirmation required' USING ERRCODE = '42501';
+  END IF;
+  DELETE FROM auth.users AS u
+  WHERE u.id = caller AND u.raw_app_meta_data ->> 'provider' = 'google'
+    AND EXISTS (
+      SELECT 1 FROM auth.sessions AS s
+      WHERE s.id = (claims ->> 'session_id')::uuid AND s.user_id = caller
+        AND (s.not_after IS NULL OR s.not_after > now())
+    );
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Active Google session required' USING ERRCODE = '42501';
+  END IF;
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION fitcore_private.delete_own_account(text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION fitcore_private.delete_own_account(text, uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.fitcore_delete_account(p_confirmation text, p_expected_user uuid)
+RETURNS boolean
+LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = ''
+AS $$
+  SELECT fitcore_private.delete_own_account(p_confirmation, p_expected_user);
+$$;
+REVOKE ALL ON FUNCTION public.fitcore_delete_account(text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fitcore_delete_account(text, uuid) TO authenticated;
+
 COMMIT;

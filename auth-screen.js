@@ -33,31 +33,43 @@
   document.querySelector('.brand-side').insertAdjacentHTML('beforeend', track);
 
   const google = document.querySelector('[data-act="google"]');
+  const acceptance = document.getElementById('accept-policy');
   const status = document.getElementById('signin-status');
   const error = document.querySelector('.entry [role="alert"]');
   const enabled = window.parent.FITCORE_CONFIG?.googleEnabled !== false;
 
   function showSignIn(message = '') {
-    google.disabled = !enabled;
+    acceptance.checked = false;
+    acceptance.disabled = !enabled;
+    google.disabled = true;
     google.removeAttribute('aria-busy');
     status.textContent = enabled
       ? 'Sign in or create an account with Google.'
       : 'Google sign-in is not available in this preview yet. Refresh once setup is complete.';
+    if (window.parent.fitcoreAccountDeleted) {
+      status.textContent = 'Your FitCore account was deleted. Signing in again creates a new account.';
+      delete window.parent.fitcoreAccountDeleted;
+    }
     error.hidden = !enabled || !message;
     error.textContent = message;
   }
 
+  acceptance.addEventListener('change', () => {
+    google.disabled = !enabled || acceptance.disabled || !acceptance.checked;
+  });
+
   google.addEventListener('click', async () => {
-    if (google.disabled) return;
+    if (!enabled || google.disabled || acceptance.disabled || !acceptance.checked) return;
+    acceptance.disabled = true;
     google.disabled = true;
     google.setAttribute('aria-busy', 'true');
     error.hidden = true;
     status.textContent = 'Opening Google…';
     try {
-      await window.supabaseGoogleLogin();
+      await window.supabaseGoogleLogin(acceptance.checked);
     } catch {
       showSignIn('Could not open Google. Check your connection and try again.');
-      google.focus();
+      acceptance.focus();
     }
   });
 

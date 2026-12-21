@@ -100,6 +100,7 @@ function shell(shared = browserStorage(), suffix = '') {
 
 test('Google uses PKCE and a callback exchanges its code once before opening private data', async () => {
   const { win, auth, client, issue, requests } = shell(browserStorage(), '?code=synthetic-code');
+  win.sessionStorage.setItem('fitcore-project-session-v2-accepted-policy','2026-12-21');
   let exchanges = 0;
   auth.exchangeCodeForSession = async code => {
     exchanges++;
@@ -121,8 +122,25 @@ test('Google uses PKCE and a callback exchanges its code once before opening pri
   }
 });
 
+test('missing or stale acknowledgement prevents starting or completing a new Google login', async () => {
+  const {win} = shell();
+  await assert.rejects(win.supabaseGoogleLogin(), /Accept the Privacy/);
+  await assert.rejects(win.supabaseGoogleLogin(false), /Accept the Privacy/);
+  for (const version of ['', '2020-01-01']) {
+    const {win, auth, requests} = shell(browserStorage(), '?code=synthetic');
+    if (version) win.sessionStorage.setItem('fitcore-project-session-v2-accepted-policy', version);
+    let exchanges = 0;
+    auth.exchangeCodeForSession = async () => { exchanges++; };
+    await assert.rejects(win.handleSupabaseSession(), /interrupted/);
+    assert.equal(exchanges, 0);
+    assert.deepEqual(requests, []);
+    assert.equal(win.sessionStorage.getItem('fitcore-project-session-v2-accepted-policy'), null);
+  }
+});
+
 test('an invalid OAuth code is removed and never opens private data', async () => {
   const { win, auth, requests } = shell(browserStorage(), '?code=expired');
+  win.sessionStorage.setItem('fitcore-project-session-v2-accepted-policy','2026-12-21');
   let exchanges = 0;
   auth.exchangeCodeForSession = async () => {
     exchanges++;

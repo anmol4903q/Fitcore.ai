@@ -16,7 +16,13 @@ Use the dedicated preview project `xoybetwxobzfqiwqmgcz` and the Render service 
 
 For an empty project run [schema.sql](schema.sql) in the SQL editor. It creates the 12 app tables, row policies and the account creation trigger. The preview has already been migrated. Review existing accounts before migrating other environments. Password-only members lose access until a verified Google identity is available. Preserve UUIDs and never transfer records based on a matching email alone.
 
-Supabase Auth manages the Google identity, including the email Google returns. Fitcore uses the verified UUID to store fitness records. The app tables need no password or duplicate email column. Both Flask and row policies require a Google provider and an OAuth session. Supabase signs and verifies the session. The browser holds a temporary PKCE verifier in the initiating tab and shares only the Supabase session across tabs.
+Supabase Auth manages the Google identity, including the email Google returns. Fitcore uses the verified UUID to store fitness records. The app tables need no password or duplicate email column. Both Flask and row policies require a Google provider and an OAuth session. Supabase signs and verifies the session. The browser keeps a temporary PKCE verifier, return route and accepted policy version in the initiating tab. It shares the Supabase session and a light or dark preference across tabs.
+
+## Account removal
+
+The end of [schema.sql](schema.sql) defines the authenticated `fitcore_delete_account` operation. Keep `fitcore_private` outside exposed schemas. Its restricted helper checks the typed confirmation, Google provider, OAuth method, active session and expected user. It deletes only the caller’s Auth row. The database cascades that deletion to sessions and account records. Keep every account-owned table linked by a cascading foreign key. Review any new storage buckets separately.
+
+Run [tests/delete-account.sql](tests/delete-account.sql) as one transaction in an isolated test database after applying the schema. It creates disposable users, simulates the authenticated role and checks rejection paths, deletion across all app tables and preservation of a second user. It rolls back at the end.
 
 ## Verify
 

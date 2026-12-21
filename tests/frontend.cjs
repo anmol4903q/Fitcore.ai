@@ -56,6 +56,7 @@ function syntheticSDK() {
         signOut() { storage.removeItem(storageKey); }
       },
       rpc(name, args) {
+        if (name === 'fitcore_delete_account') return window.testRemoval(args);
         return window.testLog(read()?.user.id, name, args);
       },
       from(table) {
@@ -85,6 +86,14 @@ async function installFixtures(context) {
     if (action === 'write') state.set(key, value);
     if (action === 'delete') state.delete(key);
     return { data: Array.from(state, ([key, value]) => ({ key, value })) };
+  });
+  fixture.removals = 0;
+  await context.exposeFunction('testRemoval', args => {
+    assert.deepEqual(args,{p_confirmation:'DELETE', p_expected_user:'test-member'});
+    if (++fixture.removals === 1) return {error:{message:'Failed test deletion'}};
+    state.clear();
+    fixture.profile = {};
+    return {data:true,error:null};
   });
   const requests = new Set();
   await context.exposeFunction('testLog', (uid, name, args) => {
@@ -169,12 +178,12 @@ async function installFixtures(context) {
             fixture.generations++;
             return json({reply:"## Monday — Push\n- Bench press: 3 x 8 reps\n## Tuesday — Pull\n- Row: 3×12\n## Wednesday — Rest\n## Thursday — Legs\n1. Squat: 3 sets of 10\n## Friday — Rest\n## Saturday — Cardio\n- Jog: 20 minutes\n## Sunday — Recovery"});
           }
-          return json({reply:'<img src=x> This should stay plain text.'});
+          return json({reply: fixture.reply || '<img src=x> This should stay plain text.'});
         case '/plan/save':
           if (++fixture.planWrites === 1) return json({error:'Try again'},503);
           fixture.plan = data.plan;
           return json({status:'saved'});
-        case '/history': return json({ history: [] });
+        case '/history': return json({ history: fixture.history || [] });
         case '/mood': {
           if (request.method() === 'GET') return json({ mood_log: fixture.moods });
           const existing = fixture.moods.find(row => row.date === data.date);
@@ -236,6 +245,17 @@ async function exerciseLoader(context) {
       if (colorScheme === 'dark') return route.fulfill({ status: 503, json: {} });
       return route.fulfill({ json: config });
     }, { times: 1 });
+    await page.addInitScript(() => {
+      const track = () => {
+        const loader = document.querySelector('#loader');
+        if (loader && !loader.hidden && !document.querySelector('#screen')?.hidden) {
+          const opacity = Number(getComputedStyle(loader).opacity);
+          if (opacity > 0 && opacity < 1) window.sawFade = true;
+        }
+        if (!loader?.hidden) requestAnimationFrame(track);
+      };
+      requestAnimationFrame(track);
+    });
     const loader = page.locator('#loader');
     try {
       await Promise.all([
@@ -270,6 +290,7 @@ async function exerciseLoader(context) {
     await page.frameLocator('#screen').locator('[data-act=google]').waitFor();
     await loader.waitFor({ state: 'hidden' });
     assert.ok(await page.locator('#retry').isHidden());
+    assert.ok(await page.evaluate(()=>window.sawFade), 'Loader fades over the ready frame');
     await page.close();
   }
 }
@@ -288,16 +309,37 @@ async function exercise(context, fixture) {
   const action = name => lookup('[data-act=' + name + ']');
   const visible = selector => lookup(selector).waitFor({ state: 'visible' });
   await visible('[data-act=google]');
-  assert.equal(await lookup('input, [data-act=join], [data-act=forgot]').count(), 0);
+  assert.equal(await lookup('input:not([type=checkbox]), [data-act=join], [data-act=forgot]').count(), 0);
+  const consent = lookup('#accept-policy');
+  assert.ok(await action('google').isDisabled());
+  assert.ok(!await consent.isChecked());
+  for (const fragment of ['privacy', 'security']) {
+    const [policy] = await Promise.all([
+      context.waitForEvent('page'),
+      lookup('a[href="policy.html#'+fragment+'"]').click()
+    ]);
+    await policy.locator('#'+fragment).waitFor();
+    assert.equal(policy.url(), base+'policy.html#'+fragment);
+    await policy.setViewportSize({width:320,height:670});
+    assert.ok(await policy.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+    await policy.close();
+    assert.ok(!await consent.isChecked());
+    assert.equal(fixture.authorizations, 0);
+  }
+  await consent.check();
+  assert.ok(await action('google').isEnabled());
+  await consent.uncheck();
+  assert.ok(await action('google').isDisabled());
   assert.equal(await lookup('button').count(), 1);
   assert.equal(await lookup('.entry').evaluate(el => getComputedStyle(el).animationName), 'appear');
   fixture.googleOffline = true;
   await page.reload();
   await lookup('.entry [role=status]').filter({ hasText: /not available/i }).waitFor();
   assert.equal(await action('google').isDisabled(), true);
-  assert.equal(await lookup('input').count(), 0);
+  assert.ok(await consent.isDisabled());
   fixture.googleOffline = false;
   await page.reload();
+  await consent.check();
   await action('google').click();
 
   const animated = async name => lookup('body').evaluate(async (_, key) => {
@@ -311,10 +353,11 @@ async function exercise(context, fixture) {
   assert.equal(fixture.authorizations, 1);
   assert.equal(new URL(page.url()).searchParams.has('code'), false);
   await lookup('#age').fill('25');
+  await lookup('[data-k=gender][data-v=male]').click();
   await lookup('#height').fill('176');
   await lookup('#weight').fill('72');
   await lookup('#aboutform button[type=submit]').click();
-  for (const [field, value] of Object.entries({ goal: 'cut', level: 'beginner', place: 'gym', days: '4' })) {
+  for (const [field, value] of Object.entries({ goal: 'cut', level: 'beginner', place: 'gym', days: '4', diet: 'vegan', activity: 'low' })) {
     await lookup('[data-k=' + field + '][data-v="' + value + '"]').click();
   }
   assert.ok(await animated('slide-in'));
@@ -324,12 +367,19 @@ async function exercise(context, fixture) {
   await action('applysetup').click();
   await action('retryplan').waitFor();
   assert.equal(fixture.profile.goal, 'cut');
+  const planKey = 'fitcore_meal_plan_v1';
+  const cutting = JSON.parse(fixture.state.get(planKey));
+  assert.equal(cutting.diet, 'vegan');
+  assert.equal(cutting.meals.length, 4);
+  assert.ok(cutting.calories < cutting.maintenance);
+  assert.equal(fixture.state.has('fitcore_food_log_v1'), false);
   assert.equal(fixture.saves, 2);
   await action('skipplan').click();
   await visible('nav a[href="workout.html"]');
   assert.equal(await action('theme').count(), 0);
   assert.equal(await lookup('nav a[href="profile.html"]').count(), 0);
   await visible('.home .calorie');
+  assert.ok((await lookup('.home .calorie').innerText()).includes(cutting.calories.toLocaleString('en-US')));
   assert.ok(await animated('tile-arrive'));
   assert.ok(await animated('ring-fill'));
   await action('menu').click();
@@ -392,9 +442,40 @@ async function exercise(context, fixture) {
     delete fixture.profileGate;
   }
   await action('theme').waitFor();
-  assert.ok(await page.locator('#loader').isHidden());
+  await page.locator('#loader').waitFor({state:'hidden'});
   assert.equal(await action('theme').getAttribute('aria-checked'), 'true');
-  assert.equal(await page.evaluate(() => localStorage.length), 1, 'Only session credentials belong in browser storage');
+  assert.equal(await page.evaluate(() => localStorage.length), 2, 'Only session credentials and light/dark belong in browser storage');
+  assert.equal(await page.evaluate(() => localStorage.getItem('fitcore:appearance:/Fitcore.ai/app.html')), 'dark');
+
+  // A light account on a dark OS must never fetch or show the dark animation on refresh.
+  await page.emulateMedia({colorScheme:'dark'});
+  await action('theme').click();
+  await visible('html[data-theme=light]');
+  await page.waitForFunction(() => localStorage.getItem('fitcore:appearance:/Fitcore.ai/app.html') === 'light');
+  const otherTab = await context.newPage();
+  await otherTab.emulateMedia({colorScheme:'dark'});
+  const gifs = [];
+  otherTab.on('request', req => { if (req.url().endsWith('.gif')) gifs.push(req.url()); });
+  let resume;
+  const stopped = new Promise(resolve => { resume = resolve; });
+  await otherTab.route(base+'public-config.json', async route => {
+    await stopped;
+    await route.fulfill({json:config});
+  }, {times:1});
+  try {
+    await otherTab.goto(base+'app.html', {waitUntil:'domcontentloaded'});
+    const first = await otherTab.locator('#loader img').evaluate(async img => {
+      await img.decode();
+      return [img.currentSrc, getComputedStyle(img.parentNode).backgroundColor];
+    });
+    assert.deepEqual(first,[base+'loader-light.gif','rgb(255, 255, 255)']);
+  } finally { resume(); }
+  await otherTab.locator('#loader').waitFor({state:'hidden'});
+  assert.deepEqual(gifs,[base+'loader-light.gif']);
+  await otherTab.close();
+  await page.emulateMedia({colorScheme:'light'});
+  await action('theme').click();
+  await page.waitForFunction(() => localStorage.getItem('fitcore:appearance:/Fitcore.ai/app.html') === 'dark');
 
   const phone = await context.newPage();
   await phone.clock.setFixedTime(new Date('2026-12-20T19:00:00Z'));
@@ -421,6 +502,8 @@ async function exercise(context, fixture) {
   await phone.emulateMedia({reducedMotion:'reduce'});
   await mobile.locator('#nav a[href="diet.html"]').click();
   await mobile.locator('#foodform').waitFor();
+  assert.equal(await mobile.locator('.menu-grid article').count(),4);
+  assert.match(await mobile.locator('.plan-summary').innerText(),/Vegan/);
   assert.equal(new URL(phone.url()).searchParams.get('page'), 'diet.html');
   assert.equal(await mobile.locator('#nav [aria-current=page]').getAttribute('data-page'), 'nut');
   assert.equal(await mobile.locator('body').evaluate(() => document.getAnimations().length), 0);
@@ -434,6 +517,7 @@ async function exercise(context, fixture) {
   assert.equal(new URL(page.url()).searchParams.get('edit'), '1');
   await lookup('#aboutform button[type=submit]').click();
   await lookup('[data-k=goal][data-v=strength]').click();
+  await lookup('[data-k=diet][data-v=vegetarian]').click();
   await action('applysetup').click();
   await visible('.today');
   await lookup('nav a[href="workout.html"]').click();
@@ -474,6 +558,12 @@ async function exercise(context, fixture) {
   assert.equal(await action('chk').first().isChecked(), true);
   await lookup('nav a[href="diet.html"]').click();
   await visible('#foodform');
+  const currentMenu = JSON.parse(fixture.state.get(planKey));
+  assert.equal(currentMenu.diet, 'vegetarian');
+  assert.equal(currentMenu.goal, 'strength');
+  assert.ok(currentMenu.calories > cutting.calories);
+  assert.equal(await lookup('.menu-grid article').count(),4);
+  assert.equal(await lookup('#target-calories').inputValue(), String(currentMenu.calories));
   const goals = {calories:2100, protein:100, carbs:230, fat:70};
   await lookup('summary').filter({hasText:'Daily targets'}).click();
   for (const [key,value] of Object.entries(goals)) await lookup('#target-'+key).fill(String(value));
@@ -594,6 +684,18 @@ async function exercise(context, fixture) {
   assert.match(await lookup('.loglist li').innerText(), /71\.8 kg/);
   assert.match(await history.innerText(), /Dec 21 · 3 exercises/);
   assert.equal(fixture.weights.length, 1);
+  assert.equal(await action('range').allTextContents().then(labels=>labels.join(' ')), '7d 30d');
+  assert.equal(await lookup('.plot [data-date]').count(), 1);
+  fixture.weights.unshift({date:'2026-11-21',weight:74},{date:'2026-11-22',weight:73},{date:'2026-12-15',weight:72});
+  await page.reload();
+  await visible('.plot[data-range="30d"] polyline');
+  assert.equal(await lookup('.plot [data-date]').count(),3);
+  await lookup('[data-act=range][data-v="7d"]').click();
+  await visible('.plot[data-range="7d"] polyline');
+  assert.equal(await lookup('.plot [data-date]').count(),2);
+  await page.setViewportSize({width:320,height:670});
+  assert.ok(await lookup('.plot').evaluate(el => el.getBoundingClientRect().right <= innerWidth && el.scrollWidth<=el.clientWidth));
+  await page.setViewportSize({width:1280,height:860});
   await lookup('nav a[href="index.html"]').click();
   await visible('.today .workout-saved');
   assert.equal(await lookup('[data-stat=weekly]').getAttribute('data-value'), '1');
@@ -639,6 +741,24 @@ async function exercise(context, fixture) {
   await lookup('#coachform button').click();
   await lookup('.bub').filter({hasText:'<img src=x>'}).waitFor();
   assert.equal(await lookup('#chat img').count(),0);
+  fixture.reply = '## Warm up\n**Take it easy**\n\n| Movement | Sets | Time |\n| --- | ---: | --- |\n| Walk | 1 | 5 min |';
+  await lookup('#cm').fill('**Table**');
+  await lookup('#coachform button').click();
+  await visible('.reply table');
+  assert.equal(await lookup('.bub.u').last().innerText(), '**Table**');
+  assert.equal(await lookup('.reply h2').innerText(), 'Warm up');
+  assert.equal(await lookup('.reply strong').innerText(), 'Take it easy');
+  assert.equal(await lookup('.reply th').count(), 3);
+  assert.doesNotMatch(await lookup('.reply').last().innerText(), /[#|*]/);
+  fixture.history = [{ role: 'assistant', content: fixture.reply }];
+  await page.reload();
+  await visible('.reply table');
+  await page.setViewportSize({width:320, height:670});
+  assert.ok(await lookup('.coach-table').evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
+  assert.equal(await lookup('.reply td').last().getAttribute('data-label'), 'Time');
+  await page.setViewportSize({width:1280,height:860});
+  delete fixture.reply;
+  delete fixture.history;
   await lookup('[data-act=mode][data-v=Wellness]').click();
   await visible('[data-act=wellness]');
   const coachURL = page.url();
@@ -688,7 +808,7 @@ async function exercise(context, fixture) {
   await page.keyboard.press('Escape');
   await lookup('#wellness[open]').waitFor({ state: 'hidden' });
   assert.equal(page.url(), coachURL);
-  assert.equal(await page.evaluate(() => localStorage.length), 1);
+  assert.equal(await page.evaluate(() => localStorage.length), 2);
 
   // An old bookmark in a second tab should reopen the card with the saved records.
   await phone.goto(base + 'mental.html');
@@ -716,16 +836,26 @@ async function exercise(context, fixture) {
   await card.waitFor({ state: 'hidden' });
   await mobile.locator('#chat').waitFor();
   await lookup('.identity').click();
+  await lookup('nav a[href="diet.html"]').click();
+  await action('useplan').click();
+  await action('applyplan').click();
+  await lookup('.toast.show').filter({hasText:'Daily targets updated'}).waitFor();
+  assert.equal(fixture.state.has('fitcore_macro_targets_v1'), false);
+  assert.equal(await lookup('#target-calories').inputValue(),String(currentMenu.calories));
+  await lookup('.identity').click();
   const savesBeforeLogout=fixture.saves;
   await action('leave').click();
   await visible('[data-act=google]');
   await mobile.locator('[data-act=google]').waitFor();
-  assert.equal(await mobile.locator('input').count(), 0);
+  assert.equal(await mobile.locator('input:not([type=checkbox])').count(), 0);
+  assert.ok(!await mobile.locator('#accept-policy').isChecked());
+  assert.ok(await mobile.locator('[data-act=google]').isDisabled());
   assert.equal(await mobile.locator('#pg').evaluate(el => el.scrollWidth <= el.clientWidth), true);
   assert.equal(await phone.evaluate(() => localStorage.length), 0);
 
   // A tab that is already on sign-in must also open the account on a fresh login.
   await page.goto(base + 'workout.html');
+  await consent.check();
   await action('google').click();
   await visible('.plan-controls');
   assert.equal(new URL(page.url()).searchParams.get('page'), 'workout.html');
@@ -734,6 +864,31 @@ async function exercise(context, fixture) {
   assert.equal(new URL(phone.url()).searchParams.get('page'), 'index.html');
   assert.equal(fixture.authorizations, 2, 'Each Google sign-in needs only one redirect, including across tabs');
   assert.equal(fixture.saves, savesBeforeLogout, 'Signing in again must not overwrite a profile');
+  await lookup('.identity').click();
+  await action('deleteAccount').click();
+  const confirm = lookup('#confirm-delete');
+  const remove = lookup('#delete-account button[type=submit]');
+  await confirm.fill('delete');
+  assert.ok(await remove.isDisabled());
+  await confirm.fill('DELETE');
+  assert.ok(await remove.isEnabled());
+  await lookup('#delete-account [data-act=cancel]').click();
+  assert.equal(fixture.removals,0);
+  await action('deleteAccount').click();
+  assert.equal(await confirm.inputValue(),'');
+  await confirm.fill('DELETE');
+  await remove.click();
+  await lookup('#delete-account [role=alert]').filter({hasText:'Couldn’t confirm'}).waitFor();
+  assert.equal(fixture.removals,1);
+  assert.ok(await remove.isDisabled());
+  assert.ok(fixture.state.has(planKey));
+  await confirm.fill('DELETE');
+  await remove.click();
+  await lookup('#signin-status').filter({hasText:'account was deleted'}).waitFor();
+  await mobile.locator('[data-act=google]').waitFor();
+  assert.equal(fixture.removals,2);
+  assert.equal(fixture.state.size,0);
+  assert.equal(await page.evaluate(() => localStorage.length),0);
 }
 
 (async () => {

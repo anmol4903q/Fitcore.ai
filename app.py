@@ -345,6 +345,10 @@ def build_profile_context(user_id: str) -> str:
         parts.append(f"Height: {hcm}cm")
     if p.get("goal"):
         parts.append(f"Goal: {goal_map.get(p['goal'], p['goal'])}")
+    diet = {"vegan": "vegan", "vegetarian": "vegetarian (no meat, fish or eggs)",
+            "mixed": "non-vegetarian"}.get(str(p.get("diet")))
+    if diet:
+        parts.append(f"Food preference: {diet}")
     if p.get("training_type"):
         parts.append(f"Trains: {train_map.get(p['training_type'], p['training_type'])}")
     if p.get("fitness_level"):

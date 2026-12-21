@@ -60,7 +60,13 @@ async function request(path, body, signal) {
   return response.json()
 }
 function loadMeals(state=S) {
-  state.targets = read(targetKey)
+  const plan = read('fitcore_meal_plan_v1')
+  const manual = read(targetKey, null)
+  state.menu = plan.goal===state.profile.goal && plan.diet===state.profile.diet &&
+    Object.hasOwn(diets,plan.diet) && Array.isArray(plan.meals) && plan.meals.length===4 &&
+    plan.meals.every(meal=>Array.isArray(meal?.portions)) ? plan : null
+  state.customTargets = !!manual
+  state.targets = manual || state.menu || {}
   state.cal = asNumber(state.targets.calories)
   state.water = asNumber(read(waterKey)[today])
   state.food = (read(foodKey)[today]||[]).map(x=>({
@@ -89,8 +95,17 @@ async function loadProgress(state,signal) {
   state.sessions = by_date.filter(x=>x.total>0 && x.done===x.total).map(x=>({d:x.date,count:asNumber(x.done)}))
 }
 async function loadMessages(mode,state=S,signal) {
-  const {history} = await request('/history?page='+channels[mode],undefined,signal)
+  const [{history}] = await Promise.all([
+    request('/history?page='+channels[mode],undefined,signal),
+    import('./coach-format.js')
+  ])
   state.messages[mode] = history.map(m=>({text:String(m.content),user:m.role==='user'}))
+}
+
+function messageBubble(message) {
+  if(message.user) return `<div class="bub u">${showText(message.text)}</div>`
+  message.formatted ??= FitcoreCoach.format(message.text)
+  return `<div class="bub reply">${message.formatted}</div>`
 }
 
 // Keep the shell, avatar and navigation mounted. Fetch into an isolated state
@@ -198,7 +213,7 @@ async function navigate(route,hash='',method='pushState'){
     if(bookmark)state.mode=3
     if(next==='coach')await loadMessages(state.mode,state,signal)
     if(next==='prog'){
-      const [{progress}]=await Promise.all([request('/progress?limit=365',undefined,signal),loadProgress(state,signal)])
+      const [{progress}]=await Promise.all([request('/progress?limit=30',undefined,signal),loadProgress(state,signal)])
       state.weights=progress.filter(x=>asNumber(x.weight)>0).map(x=>({d:x.date,v:asNumber(x.weight),done:x.workout_done===true}))
     }
     if(!valid())return
@@ -365,16 +380,31 @@ function stops(from,to,span=1){
     return `<stop offset="${span*t}" stop-color="currentColor" stop-opacity="${a.toFixed(4)}"/>`
   }).join('')
 }
-function trend(chart,compact=false){
-  const v=chart.map(x=>weight(x.v)),min=Math.min(...v)-.3,max=Math.max(...v)+.3
-  const delta=d=>Math.round((new Date(d+'T12:00')-new Date(chart[0].d+'T12:00'))/864e5)
-  const pts=chart.map((x,i)=>[+(delta(x.d)/Math.max(1,delta(chart.at(-1).d))*480).toFixed(1),+(100-(v[i]-min)*100/(max-min)).toFixed(1)])
-  return `<div class="plot ${compact?'compact':''}"><svg viewBox="0 0 480 104" preserveAspectRatio="none" role="img" aria-label="Weight from ${fmt(v[0])} to ${fmt(v.at(-1))} ${unit()}">
-  <defs><linearGradient id="shade" color="var(--a)" x1="0" y1="0" x2="0" y2="1">${stops(.22,0)}</linearGradient></defs>
-  <path d="M0 10H480M0 50H480M0 90H480" fill="none" stroke="var(--b)" stroke-dasharray="4 5" vector-effect="non-scaling-stroke"/>
-  <polygon points="0,104 ${pts.join(' ')} 480,104" fill="url(#shade)"/>
-  <polyline points="${pts.join(' ')}" stroke="var(--a)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7" vector-effect="non-scaling-stroke"/>
-  </svg>${!compact?pts.map(([x,y],i)=>`<i style="left:${x/4.8}%;top:${y/1.04}%" title="${dateLabel(chart[i].d)} · ${fmt(v[i])} ${unit()}"></i>`).join(''):''}</div><div class="m row spread fine"><span>${dateLabel(chart[0].d)}</span><span>${dateLabel(chart.at(-1).d)}</span></div>`
+function trend(chart,dates){
+  // Keep the entire local calendar window visible, even with sparse weigh-ins.
+  const x=d=>+(dates.indexOf(d)*100/(dates.length-1)).toFixed(2)
+  const ticks=Array.from({length:7},(_,i)=>dates[Math.round(i*(dates.length-1)/6)])
+  const values=chart.map(entry=>entry.v)
+  const low=values.length?Math.min(...values):0,high=values.length?Math.max(...values):0
+  // Four equal intervals with half-unit steps and headroom for the markers.
+  const step=(Math.floor((high-low)/3*2)+1)/2
+  const floor=Math.max(0,Math.round((low+high)/(2*step)-2)*step)
+  const y=v=>+(100-(v-floor)*25/step).toFixed(2)
+  const points=chart.map(({d,v})=>`${x(d)},${y(v)}`).join(' ')
+  const summary=chart.length?`${chart.length} weigh-in${chart.length===1?'':'s'}, latest ${fmt(chart.at(-1).v)} ${unit()}`:'No weigh-ins'
+  return `<div class="plot fine" data-range="${dates.length}d" role="img" aria-label="${dateLabel(dates[0])} to ${dateLabel(today)}. ${summary}.">
+    ${chart.length?`<div class="plot-scale">${[4,3,2,1,0].map(i=>`<span>${fmt(floor+i*step)}</span>`).join('')}</div>`:''}
+    <div class="plot-area">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 0H100M0 25H100M0 50H100M0 75H100M0 100H100" fill="none" stroke="var(--line)" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>
+        ${chart.length>1?`<defs><linearGradient id="shade" color="var(--a)" x1="0" y1="0" x2="0" y2="1">${stops(.2,0)}</linearGradient></defs>
+        <polygon points="${x(chart[0].d)},100 ${points} ${x(chart.at(-1).d)},100" fill="url(#shade)"/>
+        <polyline points="${points}" stroke="var(--a)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`:''}
+      </svg>
+      ${chart.length?chart.map(({d,v})=>`<i data-date="${d}" style="left:${x(d)}%;top:${y(v)}%" title="${dateLabel(d)} · ${fmt(v)} ${unit()}"></i>`).join(''):'<span class="plot-empty">No weigh-ins in this period.</span>'}
+    </div>
+    <div class="plot-days">${ticks.map(d=>`<span style="left:${x(d)}%">${dateLabel(d)}</span>`).join('')}</div>
+  </div>`
 }
 
 
@@ -402,6 +432,31 @@ function week() {
     </details>`).join('') || `<p class="m">${activeFilter?'Tap the heart on a day to save it here.':aiUnavailable?'AI is offline. You can add exercises to today’s checklist.':'Generate a plan to see your week here.'}</p>`
 }
 
+const diets = {vegetarian:'Vegetarian',vegan:'Vegan',mixed:'Non-vegetarian'}
+function dailyPlan() {
+  const menu=S.menu
+  const edit='<button class="textlink" data-act="editsetup">Edit setup '+ic('arrow')+'</button>'
+  if(!menu) return `<section class="card wide plan-summary">
+    <div class="row spread"><h2>Daily meal plan</h2>${edit}</div>
+    <p class="m">Choose your food preference in profile setup to get meals, portions and daily targets.</p>
+  </section>`
+  return `<section class="card wide plan-summary">
+    <div class="row spread"><h2>Daily meal plan</h2>${edit}</div>
+    <p class="m">${diets[menu.diet]} · ${esc(S.goal)} · ${fmt(asNumber(menu.calories))} kcal</p>
+    <div class="menu-grid">${menu.meals.map(meal=>`<article>
+      <div class="row spread"><strong>${esc(meal.slot)}</strong><span class="fine">${fmt(asNumber(meal.calories))} kcal</span></div>
+      <h3>${esc(meal.name)}</h3>
+      <p class="m">${meal.portions.map(esc).join(' · ')}</p>
+      <p class="fine">${fmt(asNumber(meal.protein))} g protein · ${fmt(asNumber(meal.carbs))} g carbs · ${fmt(asNumber(meal.fat))} g fat</p>
+    </article>`).join('')}</div>
+    ${S.customTargets?`<div class="manual-targets row spread"><span>Custom targets are active.</span><button class="textlink" data-act="useplan">Use plan targets</button></div>`:''}
+    <details class="loglist"><summary>How we estimated your targets</summary>
+      <p class="m">Your estimated maintenance is ${fmt(asNumber(menu.maintenance))} kcal per day, based on your measurements, age, activity and chosen equation. ${menu.goal==='bulk'?'This plan adds about 300 kcal.':menu.goal==='cut'?'This plan subtracts about 10%, up to 300 kcal.':'This plan aims to maintain your weight.'} Meal totals depend on brands, portions and preparation.</p>
+    </details>
+    <p class="fine">Check ingredients for allergies. Only meals you log count toward today’s totals.</p>
+  </section>`
+}
+
 function targetsForm() {
   return `<section class="card wide"><details><summary>Daily targets</summary>
     <form class="fm foodform targets spaced" id="targetform">
@@ -426,7 +481,7 @@ const views={
     const list=S.messages[S.mode]
     return header('AI Coach',aiUnavailable?'AI is offline in this preview. You can still review saved messages.':'Choose a topic for your conversation.',list.length?'<button class="textlink" data-act="clear">Clear chat</button>':'')+
     `<div class="coachbox">${seg(modes,modes[S.mode],'mode')}
-    ${S.mode===3?`<button class="well-link" data-act="wellness" aria-haspopup="dialog">${ic('cal')} Open mood log and journal ${ic('arrow')}</button>`:''}<div class="chat" id="chat" role="log"><div class="bub">${ic('sparkle')} Hi ${esc(S.name)}! ${['Ask me about today’s activity or your plan.','Let’s look at your training.','Ask about your meals, water or macros.','Ready for a short break?'][S.mode]}</div>${list.map(m=>`<div class="bub ${m.user?'u':''}">${showText(m.text)}</div>`).join('')}${pending===S.mode?'<div class="bub skel">Typing…</div>':''}</div>
+    ${S.mode===3?`<button class="well-link" data-act="wellness" aria-haspopup="dialog">${ic('cal')} Open mood log and journal ${ic('arrow')}</button>`:''}<div class="chat" id="chat" role="log"><div class="bub">${ic('sparkle')} Hi ${esc(S.name)}! ${['Ask me about today’s activity or your plan.','Let’s look at your training.','Ask about your meals, water or macros.','Ready for a short break?'][S.mode]}</div>${list.map(messageBubble).join('')}${pending===S.mode?'<div class="bub skel">Typing…</div>':''}</div>
     ${aiUnavailable?'':`<div class="sug">${suggestions[S.mode].map(s=>`<button data-act="sug">${esc(s)}</button>`).join('')}</div>
     <form class="fm" id="coachform"><input aria-label="Message your coach" id="cm" maxlength="4000" placeholder="Message your coach" autocomplete="off" required><button class="btn" ${pending!==false?'disabled':''}>Send ${ic('arrow')}</button></form>`}</div>`
   },
@@ -451,22 +506,33 @@ const views={
       const limit=asNumber(S.targets[key])
       return `<div class="row spread"><span>${cap(key)}</span><span class="m">${stat(key,total(prop))}${limit?' / '+fmt(limit):''} g</span></div>${bar(total(prop),limit,key)}`
     }).join('')}</section>${water()}
+    ${dailyPlan()}
     <section class="card wide">${title('plus','Food log')}<form class="fm foodform" id="foodform"><label>Food<input id="fn" maxlength="55" placeholder="Meal or snack" required></label>${[['fk','Calories'],['fp','Protein (g)'],['fc','Carbs (g)'],['ff','Fat (g)']].map(([id,label])=>`<label>${label}<input id="${id}" type="number" inputmode="decimal" step="0.1" min="0" max="9999" placeholder="0" ${id==='fk'?'required':''}></label>`).join('')}<button class="btn">Add meal</button></form><div class="meals">${mealRows(S.food,true)}</div></section>${targetsForm()}</div>`
   },
   prog(){
-    const chart=S.weights.filter(x=>x.d>=day(1-parseInt(S.range)))
-    const curr=weight(chart.at(-1)?.v||0),delta=curr-weight(chart[0]?.v||0)
+    const days=S.range==='7d'?7:30
+    const dates=Array.from({length:days},(_,i)=>day(i+1-days))
+    const weights=new Map(S.weights.map(x=>[x.d,x.v]))
+    const chart=dates.filter(d=>weights.has(d)).map(d=>({d,v:Number(weight(weights.get(d)).toFixed(1))}))
+    const curr=chart.at(-1)?.v,delta=chart.length>1?curr-chart[0].v:0
     return header('Progress','Trends and workout history')+
-    `<div class="grid pairs"><section class="card wide"><div class="row spread">${title('trend','Weight trend')}${seg(['7d','30d','365d'],S.range,'range')}</div>${chart.length?`<div class="big">${fmt(curr)}<small> ${unit()}</small></div><p class="m">${delta>0?'+':delta<0?'−':''}${fmt(delta)} ${unit()} since ${dateLabel(chart[0].d)}</p>${chart.length>1?trend(chart):''}<details class="loglist"><summary>View weigh-ins (${chart.length})</summary><ul>${[...chart].reverse().map(x=>`<li class="li"><span>${dateLabel(x.d)}</span><strong>${fmt(weight(x.v))} ${unit()}</strong></li>`).join('')}</ul></details>`:'<p class="m">No weigh-ins in this period.</p>'}</section>
+    `<div class="grid pairs"><section class="card wide">
+      <div class="row spread">${title('trend','Weight trend')}${seg(['7d','30d'],S.range,'range')}</div>
+      ${chart.length?`<div class="big">${fmt(curr)}<small> ${unit()}</small></div>
+      <p class="m">${chart.length>1?`${delta>0?'+':delta<0?'−':''}${fmt(delta)} ${unit()} since`:'Logged'} ${dateLabel(chart[0].d)}</p>`:''}
+      ${trend(chart,dates)}
+      ${chart.length?`<details class="loglist"><summary>View weigh-ins (${chart.length})</summary><ul>${[...chart].reverse().map(x=>`<li class="li"><span>${dateLabel(x.d)}</span><strong>${fmt(x.v)} ${unit()}</strong></li>`).join('')}</ul></details>`:''}
+    </section>
     <section class="card">${title('plus','Log weight')}<form class="fm" id="weightform"><input id="wi" aria-label="Today’s ${unit()}" type="number" step="0.1" min="${S.metric?0.1:0.2}" max="${S.metric?1000:2204}" placeholder="Today’s ${unit()}" inputmode="decimal" required><button class="btn">Log</button></form><p class="m fine">A new weigh-in replaces today’s entry.</p></section>
-    <section class="card">${title('fire','Totals')}<h2>${stat('total',S.sessions.length)} workouts</h2><p class="m">${stat('streak',streak())}-day streak</p></section>
+    <section class="card">${title('fire','Totals')}<h2>${stat('total',S.sessions.length)} ${S.sessions.length===1?'workout':'workouts'}</h2><p class="m">${stat('streak',streak())}-day streak</p></section>
     <section class="card wide">${title('cal','Workout history')}${[...S.sessions].reverse().map(x=>`<div class="li"><span>Workout completed</span><span class="m">${dateLabel(x.d)} · ${x.count} ${x.count===1?'exercise':'exercises'}</span></div>`).join('')||'<p class="m">Completed workouts will appear here.</p>'}</section></div>`
   },
 
   prof(){
     const p = S.profile, dark=root.dataset.theme==='dark'
     const rows = [['Name',S.name],['Email',account.email],['Goal',S.goal],['Experience',cap(String(p.fitness_level||''))],
-      ['Training',cap(String(p.training_type||''))],['Days per week',S.days]]
+      ['Training',cap(String(p.training_type||''))],['Days per week',S.days],
+      ['Meal plan',Object.hasOwn(diets,p.diet)?diets[p.diet]:'None']]
     return header('Profile','Your account and training preferences','<button class="btn s" data-act="editsetup">Edit setup</button>')+
     `<div class="grid pairs">
       <details class="card summary-list preferences" open><summary>About you</summary>
@@ -476,7 +542,10 @@ const views={
         <div class="li"><span>Dark mode</span><button class="sw ${dark?'on':''}" role="switch" aria-label="Dark mode" aria-checked="${dark}" data-act="theme"><i></i></button></div>
         <div class="li"><span>Weight units</span><span class="m">${unit()}</span></div>
         <div class="li"><a class="textlink" href="diet.html#targetform">Daily nutrition targets ${ic('arrow')}</a></div>
-        <div class="li"><button class="btn s" data-act="leave">Sign out</button></div>
+        <div class="policy-links"><a href="policy.html#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a><a href="policy.html#security" target="_blank" rel="noopener noreferrer">Security Policy</a></div>
+        <div class="row spread account-actions"><button class="btn s" data-act="leave">Sign out</button>
+          <button class="textlink danger" data-act="deleteAccount">Delete account</button>
+        </div>
       </details>
     </div>`
   }
@@ -792,6 +861,49 @@ async function openWellness(){
   }
 }
 
+function confirmAccountRemoval() {
+  modal.innerHTML = `<h2 id="dtitle">Delete your FitCore account?</h2>
+    <p>This permanently removes <strong>${esc(account.email || S.name)}</strong> from FitCore, including your workouts, meals, progress, chats and journal. You can’t undo this. Your Google account stays intact.</p>
+    <form id="delete-account">
+      <label class="field">Type DELETE to confirm
+        <input id="confirm-delete" type="text" required pattern="DELETE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      </label>
+      <div role="alert" class="field-error"></div>
+      <div class="row spread">
+        <button type="button" data-act="cancel" class="btn s">Cancel</button>
+        <button type="submit" class="btn danger" disabled>Delete account</button>
+      </div>
+    </form>`
+  const input=$('#confirm-delete',modal), submit=$('button[type=submit]',modal)
+  input.addEventListener('input',()=>{ submit.disabled=input.value!=='DELETE' })
+  modal.showModal()
+  input.focus()
+}
+
+modal.addEventListener('cancel',event=>{
+  if($('#delete-account[aria-busy=true]',modal))event.preventDefault()
+})
+
+async function removeAccount(form) {
+  const input=$('#confirm-delete',form)
+  if(page!=='prof' || !modal.open || input.value!=='DELETE' || getLocalAuth()!==account)return
+  form.setAttribute('aria-busy','true')
+  for(const control of form.elements)control.disabled=true
+  const submit=$('[type=submit]',form)
+  submit.textContent='Deleting…'
+  try {
+    await shell.FitcoreAuth.deleteAccount(account,input.value)
+  } catch {
+    form.removeAttribute('aria-busy')
+    input.value=''
+    input.disabled=false
+    $('[data-act=cancel]',form).disabled=false
+    submit.textContent='Delete account'
+    $('[role=alert]',form).textContent='Couldn’t confirm deletion. Check your connection and sign in again before retrying.'
+    input.focus()
+  }
+}
+
 async function run(action, control) {
   if (busy) {
     if (control?.type==='checkbox') control.checked=!control.checked
@@ -830,7 +942,7 @@ document.addEventListener('click',event=>{
   if(act!=='menu') closeMenu()
   if(!button) return
   if(act==='retry') return shell.location.reload()
-  if(act==='cancel') return modal.close()
+  if(act==='cancel' && !button.disabled) return modal.close()
   if(act==='sb') {
     window.parent.fitcoreCompact=!root.classList.contains('nosb')
     sidebar(window.parent.fitcoreCompact,true)
@@ -838,6 +950,7 @@ document.addEventListener('click',event=>{
   }
   if(!loaded || pg.inert) return
   const {v,k,i}=button.dataset
+  if(act==='deleteAccount' && page==='prof' && !busy)return confirmAccountRemoval()
   if(act==='wellness')return openWellness()
   if(act==='menu') return toggleMenu(button)
   if(act==='leave') return supabaseSignOut().catch(()=>toast('Couldn’t sign out. Please retry.','error'))
@@ -854,6 +967,7 @@ document.addEventListener('click',event=>{
         transition?.skipTransition()
         await switchTheme(button)
         await persist('fitcore_theme_v1',root.dataset.theme)
+        shell.fitcoreThemeChanged(root.dataset.theme)
         break
       }
       case 'chk': return checkTask(button)
@@ -863,6 +977,19 @@ document.addEventListener('click',event=>{
       case 'confirmFinish':
         modal.close()
         return finishWorkout()
+      case 'useplan':
+        if(!S.menu || !S.customTargets)return
+        return dialog('Use plan targets?', 'This will replace your custom calories and macros with the daily meal plan totals.', 'Use plan', 'applyplan')
+      case 'applyplan': {
+        modal.close()
+        if(!S.menu || !S.customTargets)return
+        fitcoreState.removeItem(targetKey)
+        loadMeals()
+        draw(false,['target-calories','target-protein','target-carbs','target-fat'])
+        await shell.FitcoreStorage.flush()
+        toast('Daily targets updated.')
+        break
+      }
       case 'gen': return generate(button)
       case 'mw': case 'lw': return changeWater(act==='mw'?1:-1)
       case 'rmf':
@@ -920,6 +1047,7 @@ document.addEventListener('submit',event=>{
   const form=event.target
   run(async()=>{
     switch(form.id) {
+      case 'delete-account': return removeAccount(form)
       case 'exerciseform': {
         const task=$('input',form).value.trim()
         if(!task) return $('input',form).focus()

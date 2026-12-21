@@ -12,14 +12,14 @@ from security_policy import protected_page
 ROOT = Path(__file__).resolve().parent
 PREVIEW_PROJECT = "https://xoybetwxobzfqiwqmgcz.supabase.co"
 SCREENS = frozenset({
-    "app.html", "auth.html", "profile-setup.html", "index.html", "workout.html",
+    "app.html", "auth.html", "policy.html", "profile-setup.html", "index.html", "workout.html",
     "progress.html", "diet.html", "profile.html", "coach.html", "mental.html",
 })
 ASSETS = frozenset({
     "Fitcore-Preview.png", "logo.png", "mobile-nav.css", "fitcore.css",
     "fitcore-dark.png", "fitcore-light.png", "loader-dark.gif", "loader-light.gif",
     "account-state.js", "page-entry.js", "supabase-config.js", "auth-screen.js",
-    "fitcore-app.js", "fitcore-plans.js", "fitcore-ui.js", "setup-screen.js", "wellness.js",
+    "fitcore-app.js", "coach-format.js", "fitcore-menu.js", "nutrition.js", "fitcore-plans.js", "fitcore-ui.js", "setup-screen.js", "wellness.js",
 })
 
 
