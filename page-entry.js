@@ -1,4 +1,4 @@
-// Run bookmarks and email callbacks through the shell before rendering a screen.
+// Run bookmarks and Google callbacks through the shell before rendering a screen.
 (() => {
   const page = location.pathname.split('/').pop() || 'index.html';
   let host;
@@ -9,7 +9,7 @@
     const shell = new URL('app.html', location.href);
     const query = new URLSearchParams(location.search);
     shell.searchParams.set('page', page);
-    for (const key of ['setup', 'edit', 'recovery', 'code', 'error', 'error_code', 'error_description']) {
+    for (const key of ['setup', 'edit', 'code', 'error', 'error_code', 'error_description']) {
       if (query.has(key)) shell.searchParams.set(key, query.get(key));
     }
     shell.hash = location.hash;
@@ -18,7 +18,7 @@
   }
   const owner = host.FitcoreAuth?.getIdentity()?.uid;
   function checkAccess() {
-    if (page === 'auth.html' || (owner && owner === host.FitcoreAuth.getIdentity()?.uid && !host.FitcoreAuth.isRecovering())) {
+    if (page === 'auth.html' || (owner && owner === host.FitcoreAuth.getIdentity()?.uid)) {
       document.documentElement.setAttribute('data-fitcore-access', '');
       return;
     }
@@ -111,8 +111,8 @@
     fitcoreState.setItem('fitcore_plan_full_v1', JSON.stringify(plan));
     fitcoreState.setItem('fitcore_plan_meta_v1', JSON.stringify(meta));
     const today = now.toLocaleDateString('en-US', {weekday: 'long'}).toLowerCase();
-    const tasks = plan[today] || [];
-    if (tasks.length) await saveChecklist(tasks, 'plan', now);
+    // An explicit rest day replaces unfinished plan rows, keeping custom and completed ones.
+    if (Array.isArray(plan[today])) await saveChecklist(plan[today], 'plan', now);
     return meta;
   };
 })();

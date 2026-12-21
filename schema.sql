@@ -3,9 +3,8 @@ BEGIN;
 CREATE TABLE IF NOT EXISTS public.users (
   id          UUID PRIMARY KEY,
   name        TEXT,
-  email       TEXT,
   picture     TEXT,
-  provider    TEXT DEFAULT 'email',
+  provider    TEXT,
   created_at  TIMESTAMPTZ DEFAULT NOW(),
   updated_at  TIMESTAMPTZ DEFAULT NOW()
 );
@@ -135,7 +134,7 @@ DECLARE
 BEGIN
   IF member_id IS NULL OR p_day IS NULL OR p_mode IS NULL OR
      p_mode NOT IN ('custom', 'plan', 'seed') OR
-     jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR jsonb_array_length(p_items) = 0 THEN
+     jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR (p_mode <> 'plan' AND jsonb_array_length(p_items) = 0) THEN
     RAISE EXCEPTION 'Invalid checklist' USING ERRCODE = '22023';
   END IF;
   IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_items) item
@@ -169,6 +168,71 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.fitcore_save_tasks(date, jsonb, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.fitcore_save_tasks(date, jsonb, text) TO authenticated;
+
+-- Apply a single edit against the latest cloud copy, even from a stale tab.
+-- A short list of request IDs makes retries after a lost response idempotent.
+CREATE OR REPLACE FUNCTION public.fitcore_change_log(
+  p_day date, p_action text, p_item jsonb, p_request uuid
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
+AS $$
+DECLARE
+  member_id uuid := auth.uid();
+  log_key text;
+  day_key text := to_char(p_day, 'YYYY-MM-DD');
+  snapshot jsonb;
+  receipts jsonb;
+  meals jsonb;
+  cups int;
+  position_in_list int;
+BEGIN
+  IF member_id IS NULL OR p_day IS NULL OR p_request IS NULL OR p_action IS NULL OR
+     p_action NOT IN ('drink','undo_drink','add_meal','remove_meal') THEN
+    RAISE EXCEPTION 'Invalid log edit' USING ERRCODE = '22023';
+  END IF;
+  log_key := CASE WHEN p_action IN ('drink','undo_drink') THEN 'fitcore_water_v1'
+                  ELSE 'fitcore_food_log_v1' END;
+  PERFORM pg_advisory_xact_lock(hashtext(member_id::text), hashtext(log_key));
+  SELECT value::jsonb INTO snapshot FROM public.account_page_state
+    WHERE user_id=member_id AND key=log_key FOR UPDATE;
+  SELECT value::jsonb INTO receipts FROM public.account_page_state
+    WHERE user_id=member_id AND key=log_key || '_requests' FOR UPDATE;
+  snapshot := coalesce(snapshot, '{}'::jsonb);
+  receipts := coalesce(receipts, '[]'::jsonb);
+  IF receipts ? p_request::text THEN RETURN snapshot; END IF;
+
+  IF log_key='fitcore_water_v1' THEN
+    cups := coalesce((snapshot->>day_key)::int, 0);
+    cups := CASE WHEN p_action='drink' THEN greatest(cups,least(cups+1,8))
+                 ELSE greatest(cups-1,0) END;
+    snapshot := jsonb_set(snapshot, ARRAY[day_key], to_jsonb(cups));
+  ELSE
+    IF jsonb_typeof(p_item) IS DISTINCT FROM 'object' OR nullif(btrim(p_item->>'name'),'') IS NULL THEN
+      RAISE EXCEPTION 'Missing meal' USING ERRCODE = '22023';
+    END IF;
+    meals := coalesce(snapshot->day_key,'[]'::jsonb);
+    IF p_action='add_meal' THEN
+      IF NOT meals @> jsonb_build_array(p_item) THEN
+        meals := meals || jsonb_build_array(p_item);
+      END IF;
+    ELSE
+      -- Remove the requested meal only, never a neighbouring row whose index changed.
+      SELECT n-1 INTO position_in_list FROM jsonb_array_elements(meals)
+        WITH ORDINALITY AS items(item,n) WHERE item=p_item LIMIT 1;
+      IF position_in_list IS NOT NULL THEN meals := meals - position_in_list; END IF;
+    END IF;
+    snapshot := jsonb_set(snapshot, ARRAY[day_key], meals);
+  END IF;
+  IF jsonb_array_length(receipts)>=64 THEN receipts := receipts - 0; END IF;
+  INSERT INTO public.account_page_state(user_id,key,value) VALUES
+    (member_id,log_key,snapshot::text),
+    (member_id,log_key || '_requests',(receipts || jsonb_build_array(p_request))::text)
+  ON CONFLICT (user_id,key) DO UPDATE SET value=excluded.value;
+  RETURN snapshot;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.fitcore_change_log(date,text,jsonb,uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.fitcore_change_log(date,text,jsonb,uuid) TO authenticated;
 
 -- Make edits and resets in the diet screen part of the same cloud write as
 -- the daily records. A failed write rolls back both and uses the app's Retry.
@@ -230,8 +294,9 @@ BEGIN
 END;
 $$;
 
--- Authentication owns email uniqueness. Historical/public profile emails are metadata.
-ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_email_key;
+-- Provider is set by the verified sync endpoint. Existing installations
+-- may retain a legacy contact column until its contents are reviewed.
+ALTER TABLE public.users ALTER COLUMN provider DROP DEFAULT;
 
 -- Enforce ownership on new rows while preserving legacy rows without an Auth identity.
 DO $$
@@ -257,6 +322,11 @@ LANGUAGE plpgsql
 SECURITY DEFINER SET search_path = ''
 AS $$
 BEGIN
+  -- Keep password and email-link signups out even if the Email provider is
+  -- accidentally enabled in the dashboard. Auth itself stores the Google email.
+  IF NEW.raw_app_meta_data ->> 'provider' IS DISTINCT FROM 'google' THEN
+    RAISE EXCEPTION 'Use Google to sign in.';
+  END IF;
   INSERT INTO public.users (id) VALUES (NEW.id) ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
 END;
@@ -270,6 +340,34 @@ CREATE TRIGGER fitcore_create_user AFTER INSERT ON auth.users
 INSERT INTO public.users (id)
   SELECT id FROM auth.users
   ON CONFLICT (id) DO NOTHING;
+
+CREATE SCHEMA IF NOT EXISTS fitcore_private;
+REVOKE ALL ON SCHEMA fitcore_private FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA fitcore_private TO authenticated;
+
+-- A Google identity can be linked to an earlier email-only account. Never
+-- decide from an email address or user-editable metadata. Require OAuth too.
+CREATE OR REPLACE FUNCTION fitcore_private.is_google_oauth(claims jsonb)
+RETURNS boolean
+LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path = ''
+AS $$
+  WITH fields AS (
+    SELECT claims->'app_metadata'->>'provider' AS provider,
+           claims->'app_metadata'->'providers' AS providers,
+           claims->'amr' AS methods
+  )
+  SELECT coalesce(
+    provider IN ('google','email')
+    AND ((providers IS NULL AND provider = 'google')
+      OR (providers @> '["google"]'::jsonb AND providers <@ '["google","email"]'::jsonb))
+    AND methods @> '[{"method":"oauth"}]'::jsonb
+    AND NOT jsonb_path_exists(methods,
+      '$[*].method ? (@ == "password" || @ == "otp" || @ == "recovery" || @ == "magiclink")'),
+    false)
+  FROM fields;
+$$;
+REVOKE ALL ON FUNCTION fitcore_private.is_google_oauth(jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION fitcore_private.is_google_oauth(jsonb) TO authenticated;
 
 -- Restrict SQL privileges as well as the row-level filters. Reinstall only
 -- Fitcore's policies; preserve independently configured policies on existing tables.
@@ -296,6 +394,13 @@ BEGIN
          USING ((SELECT auth.uid()) = %I) WITH CHECK ((SELECT auth.uid()) = %I)',
       table_name, owner_column, owner_column
     );
+    EXECUTE format('DROP POLICY IF EXISTS fitcore_google_required ON public.%I', table_name);
+    EXECUTE format(
+      $policy$CREATE POLICY fitcore_google_required ON public.%I AS RESTRICTIVE FOR ALL TO authenticated
+        USING ((SELECT fitcore_private.is_google_oauth(auth.jwt())))
+        WITH CHECK ((SELECT fitcore_private.is_google_oauth(auth.jwt())))$policy$,
+      table_name
+    );
     -- A restrictive policy keeps any additional permissive policy from widening ownership.
     EXECUTE format('DROP POLICY IF EXISTS fitcore_owner_required ON public.%I', table_name);
     EXECUTE format(
@@ -315,5 +420,78 @@ BEGIN
   END LOOP;
 END;
 $$;
+
+-- Account removal is a single transaction. Each FitCore record cascades
+-- from auth.users through public.users. Never grant clients direct Auth access.
+CREATE OR REPLACE FUNCTION fitcore_private.delete_own_account(p_confirmation text, p_expected_user uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE
+  caller uuid := auth.uid();
+  claims jsonb := auth.jwt();
+BEGIN
+  -- The supplied ID guards against a tab switching accounts during confirmation.
+  -- Only the verified identity is ever used as the deletion target.
+  IF caller IS NULL OR caller IS DISTINCT FROM p_expected_user
+     OR p_confirmation IS DISTINCT FROM 'DELETE'
+     OR NOT fitcore_private.is_google_oauth(claims) THEN
+    RAISE EXCEPTION 'Account confirmation required' USING ERRCODE = '42501';
+  END IF;
+  DELETE FROM auth.users AS u
+  WHERE u.id = caller
+    AND fitcore_private.is_google_oauth(jsonb_set(claims, '{app_metadata}', u.raw_app_meta_data))
+    AND EXISTS (
+      SELECT 1 FROM auth.sessions AS s
+      WHERE s.id = (claims ->> 'session_id')::uuid AND s.user_id = caller
+        AND (s.not_after IS NULL OR s.not_after > now())
+    );
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Active Google session required' USING ERRCODE = '42501';
+  END IF;
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION fitcore_private.delete_own_account(text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION fitcore_private.delete_own_account(text, uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.fitcore_delete_account(p_confirmation text, p_expected_user uuid)
+RETURNS boolean
+LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = ''
+AS $$
+  SELECT fitcore_private.delete_own_account(p_confirmation, p_expected_user);
+$$;
+REVOKE ALL ON FUNCTION public.fitcore_delete_account(text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fitcore_delete_account(text, uuid) TO authenticated;
+
+-- Clear the selected conversation and the copy saved by older screens together.
+-- The caller may choose a topic, never an owner, table or storage key.
+CREATE OR REPLACE FUNCTION public.fitcore_clear_chat(p_page text)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
+AS $$
+DECLARE
+  member_id uuid := auth.uid();
+  legacy_key text := CASE p_page
+    WHEN 'chat' THEN 'fitcore_chat_v5'
+    WHEN 'workout' THEN 'fitcore_workout_chat_v2'
+    WHEN 'diet' THEN 'fitcore_diet_chat_v2'
+    WHEN 'mental' THEN 'fitcore_mental_chat_v2'
+  END;
+BEGIN
+  IF member_id IS NULL OR NOT fitcore_private.is_google_oauth(auth.jwt()) THEN
+    RAISE EXCEPTION 'Sign in to clear a conversation' USING ERRCODE = '42501';
+  END IF;
+  IF legacy_key IS NULL THEN
+    RAISE EXCEPTION 'Unknown chat topic' USING ERRCODE = '22023';
+  END IF;
+  DELETE FROM public.messages WHERE user_id = member_id AND page = p_page;
+  DELETE FROM public.account_page_state WHERE user_id = member_id AND key = legacy_key;
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.fitcore_clear_chat(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fitcore_clear_chat(text) TO authenticated;
 
 COMMIT;

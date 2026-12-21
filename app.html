@@ -2,14 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-qcaxZqsPFAdRblJsw69jqIXW1WD7ixULbuEreUT0d1xGdLu+ThYzi6Iob4K4door' 'sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ' 'sha384-AMppE3VcFIjLqnuIe9JXA5s3aQOmDYNKKcXroeylPrnsYAxD4a7CM1GePeZCT5OM'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-T5CB8/Vr1f54AJYSYMgLsnGKDx/OCCry7PkEA5L5+SA2wERmMTLcPugNVkIWKeA9' 'sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ' 'sha384-UvP6nbHbHf+IKABa6OsWGuDedcfrmfLq+H1Z2NmlqN4dL+EAAZ3HyGLxKdFlRUHh' 'sha384-6qAV/1tufNNoCNU4LGcUh/rn3ZLrtDTooaDPEmdZ+uv726iKbIn+qVfnZ4PErNWi'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="logo.png">
 <title>Fitcore.ai | Workouts, Nutrition &amp; Progress</title>
 <meta name="description" content="Plan workouts, log meals and water, and follow your progress in one fitness dashboard.">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b1220">
+<meta name="theme-color" content="#ffffff">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://anmol4903q.github.io/Fitcore.ai/">
@@ -30,24 +29,50 @@
 <meta name="twitter:image:alt" content="Fitcore.ai. Your fitness dashboard. Plan workouts, log meals and track your progress.">
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; color: #142035; background: #f4f7ff; font: 16px/1.5 system-ui,sans-serif; }
-    #status { padding: 2rem; }
+    :root { color-scheme: light; --paper: #fff; --ink: #0e1d3c; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme]) { color-scheme: dark; --paper: #0a162a; --ink: #f0f5ff; }
+    }
+    :root[data-theme=dark] { color-scheme: dark; --paper: #0a162a; --ink: #f0f5ff; }
+    body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.5 system-ui,sans-serif; }
+    #loader:not([hidden]) { display: grid; place-items: center; position: fixed; inset: 0; z-index: 2; background: var(--paper); pointer-events: none; }
+    #loader img { display: block; width: clamp(112px,min(31vw,50svh),184px); max-width: 85vmin; height: auto; }
+    @media (prefers-reduced-motion: reduce) { #loader img { width: 96px; border-radius: 20px; } }
+    #status { margin: 0; padding: 2rem 2rem 1rem; max-width: 40rem; }
+    #retry { margin-inline: 2rem; min-height: 44px; padding-inline: 1rem; }
     #screen { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
-    @media (prefers-color-scheme: dark) { body { background: #0b1220; color: #f0f5ff; } }
     #sync-alert { position: fixed; z-index: 1; bottom: 1rem; left: 1rem; padding: .7rem 1rem; background: #fff5d9; color: #35290c; border: 1px solid #8e7133; }
     button { font: inherit; cursor: pointer; }
   </style>
-  <script>window.FitcoreShell = true;</script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" crossorigin="anonymous" integrity="sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ"></script>
-  <script src="account-state.js"></script>
+  <script>
+    window.FitcoreShell = true;
+    // Before the first paint, read only the last confirmed appearance on this site.
+    const appearanceKey = 'fitcore:appearance:' + new URL('app.html', location.href).pathname;
+    const deviceTheme = () => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    const applyAppearance = theme => {
+      document.documentElement.dataset.theme = theme;
+      document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0a162a' : '#ffffff';
+    };
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const artwork = theme => motion.matches ? 'logo.png' : theme === 'dark' ? 'loader-dark.gif' : 'loader-light.gif';
+    let appearance;
+    try { appearance = localStorage.getItem(appearanceKey); } catch {}
+    applyAppearance(['light','dark'].includes(appearance) ? appearance : deviceTheme());
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" crossorigin="anonymous" integrity="sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ"></script>
+  <script defer src="account-state.js"></script>
 </head>
 <body>
-  <div id="status" role="status">Opening Fitcore…</div>
+  <div id="loader" role="status" aria-label="Loading Fitcore">
+    <img alt="" width="236" height="236" fetchpriority="high">
+    <script>document.querySelector('#loader img').src = artwork(document.documentElement.dataset.theme);</script>
+  </div>
+  <p id="status" role="alert" hidden></p>
   <button id="retry" type="button" hidden>Try again</button>
   <iframe id="screen" title="Fitcore" hidden referrerpolicy="no-referrer"></iframe>
   <div id="sync-alert" role="alert" hidden>Some changes haven’t been saved. <button type="button">Retry save</button></div>
-  <noscript>Enable JavaScript to sign in to Fitcore.</noscript>
-  <script>
+  <noscript><style>#loader { display: none !important; }</style>Enable JavaScript to sign in to Fitcore.</noscript>
+  <script type="module">
     if (window.top !== window.self) {
       document.body.replaceChildren('Open Fitcore directly in its own tab.');
       throw new Error('Embedded sign-in is disabled.');
@@ -58,30 +83,99 @@
     let destination = requested === 'auth.html' ? 'index.html' : requested;
     if (query.get('setup') === '1') destination = 'profile-setup.html';
     if (destination === 'profile-setup.html' && query.get('edit') === '1') destination += '?edit=1';
+    // The fixed Google callback replaces this document. Keep only an internal
+    // route in the initiating tab and consume it once, even on cancellation.
+    const returnKey = 'fitcore:return:' + new URL('app.html', location.href).pathname;
+    const oauthReturn = query.has('code') || query.has('error') ||
+      new URLSearchParams(location.hash.slice(1)).has('error');
+    try {
+      const saved = sessionStorage.getItem(returnKey);
+      sessionStorage.removeItem(returnKey);
+      if (oauthReturn && (saved === 'profile-setup.html?edit=1' || (pages.has(saved) && saved !== 'auth.html'))) {
+        destination = saved;
+      }
+    } catch { /* The sign-in screen can explain unavailable storage. */ }
+    window.rememberFitcoreDestination = () => sessionStorage.setItem(returnKey, destination);
     window.fitcoreDestination = () => {
       const next = destination;
       destination = 'index.html';
       return next;
     };
     const frame = document.getElementById('screen');
+    const loader = document.getElementById('loader');
+    let fade, revision = 0;
     const statusText = document.getElementById('status');
     const retry = document.getElementById('retry');
     const saveAlert = document.getElementById('sync-alert');
     window.addEventListener('fitcore-save-status', event => { saveAlert.hidden = !event.detail.failed; });
     saveAlert.querySelector('button').onclick = () => FitcoreStorage.flush().catch(() => {});
     retry.onclick = () => location.reload();
-    function mount(page) {
+    // A different preference may arrive from another device. Decode it offscreen
+    // so the visible artwork and its background always change in the same paint.
+    async function updateArtwork(theme) {
+      const id = ++revision;
+      const image = loader.querySelector('img');
+      const src = artwork(theme);
+      if (image.getAttribute('src') !== src) {
+        const next = image.cloneNode(false);
+        next.src = src;
+        try { await next.decode(); } catch { return; }
+        if (revision !== id) return;
+        image.replaceWith(next);
+      }
+      applyAppearance(theme);
+    }
+    window.fitcoreThemeChanged = value => {
+      const saved = value === 'dark' || value === 'light';
+      try {
+        if (saved) localStorage.setItem(appearanceKey, value);
+        else localStorage.removeItem(appearanceKey);
+      } catch { /* Site storage may be unavailable. */ }
+      updateArtwork(saved ? value : deviceTheme());
+    };
+    motion.addEventListener('change', () => {
+      if (motion.matches) fade?.finish();
+      updateArtwork(document.documentElement.dataset.theme);
+    });
+    function showLoader() {
+      fade?.cancel();
+      fade = null;
+      loader.removeAttribute('aria-hidden');
+      window.fitcoreThemeChanged(FitcoreStorage.forPage().getItem('fitcore_theme_v1'));
       frame.hidden = true;
-      frame.src = page;
-      statusText.hidden = false;
-      statusText.textContent = 'Opening Fitcore…';
+      loader.hidden = false;
+      statusText.hidden = true;
       retry.hidden = true;
     }
+    function mount(page) {
+      showLoader();
+      frame.src = page;
+    }
+    // A signed-in frame can finish parsing before the first screen has its data.
+    window.fitcoreScreenReady = doc => {
+      if (doc !== frame.contentDocument || !doc.documentElement.hasAttribute('data-fitcore-access')) return;
+      frame.hidden = false;
+      if (loader.hidden || fade) return;
+      loader.setAttribute('aria-hidden', 'true');
+      if (motion.matches || document.hidden || !loader.animate) {
+        loader.hidden = true;
+        return;
+      }
+      const exit = fade = loader.animate([{opacity: 1}, {opacity: 0}], {
+        duration: 560, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards'
+      });
+      exit.finished.then(() => {
+        if (fade !== exit) return;
+        loader.hidden = true;
+        fade = null;
+        exit.cancel();
+      }, () => {});
+    };
     frame.addEventListener('load', () => {
       const page = frame.contentWindow.location.pathname.split('/').pop();
       if (!pages.has(page)) return;
-      frame.hidden = false;
-      statusText.hidden = true;
+      if (frame.contentDocument.querySelector('[data-starting]')) showLoader();
+      else window.fitcoreScreenReady(frame.contentDocument);
       document.title = frame.contentDocument.title;
       const url = new URL(location.href);
       url.search = '';
@@ -100,15 +194,21 @@
         await import('./supabase-config.js');
         FitcoreAuth.onSessionEnd(hadAccount => {
           if (hadAccount) destination = 'index.html';
+          delete window.fitcorePlanReadyFor;
           saveAlert.hidden = true;
           mount('auth.html');
         });
         const user = await FitcoreAuth.ready();
-        if (FitcoreAuth.isRecovering() || query.get('recovery') === '1') mount('auth.html?recovery=1');
-        else if (user) mount(window.fitcoreDestination());
+        if (user) mount(window.fitcoreDestination());
         else mount('auth.html');
       } catch (error) {
+        if (error.cause === 'oauth') {
+          mount('auth.html?error=oauth');
+          return;
+        }
         frame.hidden = true;
+        loader.hidden = true;
+        statusText.hidden = false;
         statusText.textContent = error.message || 'Fitcore could not connect. Please try again.';
         retry.hidden = false;
       }

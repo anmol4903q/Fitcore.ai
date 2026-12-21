@@ -1,36 +1,35 @@
-# Fitcore.ai Supabase setup
+# Google sign-in for the Fitcore preview
 
-## Connect the app
+Use the dedicated preview project `xoybetwxobzfqiwqmgcz` and the Render service `fitcore-preview`. The preview serves its own public configuration from `preview.py`. Keep the live service and its provider settings separate.
 
-1. Create or open the Supabase project that will hold the app’s users and fitness records.
-2. In its SQL Editor, run the complete [schema.sql](schema.sql) file as the project administrator. Use the same file for a fresh database or one that used the earlier Fitcore UUID schema. It creates the app tables, account ownership policies, and Auth trigger in a single transaction. It can be run again.
-3. The browser and Flask read [public-config.json](public-config.json). It contains the Supabase project URL, its **publishable** key and the Render API URL. For your own deployment, change those three public settings. Flask also accepts the environment overrides `SUPABASE_URL` and `SUPABASE_ANON_KEY`. Use a key from the same project when overriding the URL. Keep database passwords, service-role keys and Groq keys in server-side secret storage.
-4. In Authentication, enable the Email provider. If you enable **Confirm email**, registration waits for the confirmation link. Configure email delivery for the addresses you plan to use.
-5. In Authentication → URL Configuration, set **Site URL** to `https://anmol4903q.github.io/Fitcore.ai/app.html`. Add all three redirect URLs below. For another deployment or local development, use its public base URL or localhost origin and port.
+## Configure Google
 
-```text
-https://anmol4903q.github.io/Fitcore.ai/app.html?page=auth.html
-https://anmol4903q.github.io/Fitcore.ai/app.html?page=auth.html&setup=1
-https://anmol4903q.github.io/Fitcore.ai/app.html?page=auth.html&recovery=1
-```
+1. In the [Google Auth Platform](https://console.cloud.google.com/auth/clients), create a Web application client for Fitcore Preview. If the app is in testing, add the Google accounts that will try the preview as test users.
+2. Use `https://fitcore-preview.onrender.com` as the web origin and `https://xoybetwxobzfqiwqmgcz.supabase.co/auth/v1/callback` as the authorized redirect URI.
+3. In [Supabase preview providers](https://supabase.com/dashboard/project/xoybetwxobzfqiwqmgcz/auth/providers), enable Google with the client ID and secret. Leave nonce checks enabled. Disable Email, Phone and anonymous sign-in. Allow new users to sign up through Google.
+4. In [URL Configuration](https://supabase.com/dashboard/project/xoybetwxobzfqiwqmgcz/auth/url-configuration), set the Site URL to `https://fitcore-preview.onrender.com/app.html` and add that exact URL to the redirect allowlist. Reload Fitcore. The Google button checks provider availability without a redeploy.
+5. Keep Google credentials in Supabase. Never put the client secret in the repository or browser configuration.
 
-To enable **Continue with Google**, register a web OAuth client with Google, add the Supabase project’s OAuth callback as an authorized redirect URI, and enter the Google client ID and secret under Supabase Authentication → Providers → Google. The usual Google callback is `https://<project-ref>.supabase.co/auth/v1/callback`. Use the callback shown by your Supabase project. [Google OAuth setup](https://supabase.com/docs/guides/auth/social-login/auth-google) · [Redirect configuration](https://supabase.com/docs/guides/auth/redirect-urls)
+[Google setup guide](https://supabase.com/docs/guides/auth/social-login/auth-google) · [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) · [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow)
 
-## Existing accounts and records
+## Production sign-in
 
-The identity for every private table is the Auth user’s UUID. The SQL creates a matching `public.users` row for each Auth user and for future signups. The authenticated API syncs display metadata after sign-in. Existing rows and their child records retain their IDs. Email can repeat in the public metadata table because Supabase Auth verifies account identity. [Supabase user management](https://supabase.com/docs/guides/auth/managing-user-data)
+Use the production Supabase project referenced by `public-config.json`. Keep only Google enabled under **Authentication → Sign In / Providers**. Allow Google signup. For GitHub Pages, use the exact return URL `https://anmol4903q.github.io/Fitcore.ai/app.html` in the Supabase redirect allowlist. Google must redirect to the production project's own `/auth/v1/callback` URL. Check the deployed sign-in screen and a complete return to FitCore with a separate Google test account.
 
-On a database upgraded from the earlier Fitcore setup, this query counts public user rows with no matching Auth account.
+## Account data
 
-```sql
-SELECT count(*) AS unmatched_legacy_users
-FROM public.users AS p
-LEFT JOIN auth.users AS a ON a.id = p.id
-WHERE a.id IS NULL;
-```
+For an empty project run [schema.sql](schema.sql) in the SQL editor. It creates the 12 app tables, row policies and the account creation trigger. The preview has already been migrated. Review existing accounts before migrating other environments. Password-only members lose access until a verified Google identity is available. Preserve UUIDs and never transfer records based on a matching email alone.
 
-Unmatched rows remain private and are preserved for manual review. The foreign key applies to new identities immediately. When all historical rows have been resolved with evidence of ownership, rerun the schema to validate the foreign key across the whole table. The migration makes no email-based identity matches. Custom databases that used text or guest IDs require a separate, reviewed migration.
+Supabase Auth manages the Google identity, including the email Google returns. Fitcore uses the verified UUID to store fitness records. The app tables need no password or duplicate email column. Both Flask and row policies require a Google identity and an OAuth session. A prior email account can keep its ID if Supabase links a verified Google identity. Password, recovery and email code sessions remain blocked even for a linked account. Supabase signs and verifies the session. The browser keeps a temporary PKCE verifier, return route and accepted policy version in the initiating tab. It shares the Supabase session and a light or dark preference across tabs.
 
-## Verify setup
+## Account removal
 
-Register two test accounts, A and B. If confirmations are enabled, follow A’s email link and finish profile setup. Save a profile change and an entry as A. Sign out and sign in as B in the same browser. B should see B’s own records. Sign back in as A and check the saved change. Then request a password reset, use the link to set a new password, and verify that you can sign in with it. These checks cover both the provider configuration and the app’s ownership rules. [Supabase row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security)
+The end of [schema.sql](schema.sql) defines the authenticated `fitcore_delete_account` operation. Keep `fitcore_private` outside exposed schemas. Its restricted helper checks the typed confirmation, Google provider, OAuth method, active session and expected user. It deletes only the caller’s Auth row. The database cascades that deletion to sessions and account records. Keep every account-owned table linked by a cascading foreign key. Review any new storage buckets separately.
+
+Run [tests/delete-account.sql](tests/delete-account.sql) as one transaction in an isolated test database after applying the schema. It creates disposable users, simulates the authenticated role and checks rejection paths, deletion across all app tables and preservation of a second user. It rolls back at the end.
+
+Run [tests/clear-chat.sql](tests/clear-chat.sql) and [tests/google-access.sql](tests/google-access.sql) separately in the isolated test database. Each test rolls back its own fixtures. They cover deletion of earlier chat copies, Google access and ownership, rest days and food and water retries.
+
+## Verify
+
+Open the preview in two tabs. Sign in with a Google test account and complete setup. Confirm the dashboard survives a refresh, sign-out reaches both tabs, and a second Google account sees its own records. Check the cancelled Google consent flow returns to a usable sign-in screen. Use synthetic fitness data during testing.

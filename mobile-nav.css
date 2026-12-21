@@ -34,3 +34,6 @@
 @media (max-width: 370px) {
   .logo-img-box { display: none; }
 }
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}

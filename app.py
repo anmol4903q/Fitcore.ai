@@ -1,5 +1,6 @@
 
 import os
+import base64
 import json
 import logging
 import math
@@ -98,6 +99,36 @@ def unauthorized():
     }
 
 
+def has_google_identity(metadata):
+    """A linked Google identity can retain the original email provider."""
+    if not isinstance(metadata, dict) or metadata.get("provider") not in ("google", "email"):
+        return False
+    if "providers" not in metadata:
+        return metadata["provider"] == "google"
+    providers = metadata["providers"]
+    return (isinstance(providers, list) and "google" in providers
+            and all(provider in ("google", "email") for provider in providers))
+
+
+def google_session(user, token):
+    """Check sign-in method only after Supabase has validated this exact token."""
+    if not has_google_identity(user.get("app_metadata")):
+        return False
+    try:
+        _, payload, _ = token.split(".")
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        amr = claims.get("amr")
+        if not isinstance(amr, list):
+            return False
+        methods = {entry["method"] for entry in amr}
+        return (claims.get("sub") == user["id"]
+                and has_google_identity(claims.get("app_metadata"))
+                and "oauth" in methods
+                and methods.isdisjoint({"password", "otp", "recovery", "magiclink"}))
+    except (AttributeError, ValueError, TypeError, KeyError):
+        return False
+
+
 @app.before_request
 def require_session():
     if request.headers.get("Origin") and request.headers["Origin"] not in ALLOWED_ORIGINS:
@@ -121,6 +152,8 @@ def require_session():
         response.raise_for_status()
         user = response.json()
         g.user_id = str(UUID(user["id"]))
+        if not google_session(user, token):
+            return unauthorized()
     except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
         return jsonify({"error": "Sign-in service unavailable"}), 503
     if request.endpoint in {"chat", "tasks_ai_feedback"} and not allow_ai_request(g.user_id):
@@ -168,6 +201,22 @@ def close_database(_error):
 # ══════════════════════════════════════════════════════════════
 # GROQ AI CLIENT
 # ══════════════════════════════════════════════════════════════
+# The isolated preview uses a model available on Groq's free plan.
+PREVIEW_MODEL = "openai/gpt-oss-20b"
+
+
+def completion_options(limit):
+    # groq 0.9 accepts newer API parameters via extra_body.
+    return {
+        "model": PREVIEW_MODEL,
+        "extra_body": {
+            "max_completion_tokens": limit,
+            "reasoning_effort": "low",
+            "include_reasoning": False,
+        },
+    }
+
+
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 groq_client  = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
 
@@ -182,7 +231,7 @@ training type, and days per week. Always align advice with their stated goal.
 
 Your specialities:
 • Build personalised 7-day workout plans (Push/Pull/Legs/Core/Rest structure)
-• Calculate macros using the Mifflin-St Jeor formula
+• Explain the calorie and macro targets saved in FitCore Nutrition
 • Evidence-based nutrition and supplement guidance
 • Mental wellness support: stress, sleep, anxiety, motivation
 • Track and respond to user progress
@@ -193,6 +242,9 @@ Response rules:
 • When generating weekly plans label every day clearly: "Monday — Push Day"
 • Include sets × reps and rest times for every exercise
 • Only discuss fitness, nutrition, and mental wellness
+• For daily calories and macros use only the current FitCore daily targets provided with this request. They supersede older chat messages.
+• Never recalculate a target, add a second goal adjustment or fill in missing numbers. Refer users to Nutrition for missing targets.
+• Saved targets are tracking settings. Do not endorse unsafe goals.
 • Never give medical diagnoses or replace professional medical advice
 """
 
@@ -286,7 +338,42 @@ def get_profile(user_id: str) -> dict:
     return profile
 
 
-def build_profile_context(user_id: str) -> str:
+def daily_target_context(user_id: str, profile: dict) -> str:
+    """Mirror loadMeals in fitcore-app.js, sending only the active numeric totals."""
+    custom_key, plan_key = "fitcore_macro_targets_v1", "fitcore_meal_plan_v1"
+    rows = (sb().table("account_page_state").select("key,value")
+            .eq("user_id", user_id).in_("key", [custom_key, plan_key]).execute().data)
+    saved = {row["key"]: row["value"] for row in rows}
+    # A custom entry replaces the entire plan, even if only one target is set.
+    custom = custom_key in saved
+    raw = saved.get(custom_key if custom else plan_key)
+    try:
+        targets = json.loads(raw) if isinstance(raw, str) else raw
+    except (ValueError, RecursionError):
+        return ""
+    if not isinstance(targets, dict):
+        return ""
+    if not custom:
+        meals = targets.get("meals")
+        if (not profile.get("goal") or profile["goal"] != targets.get("goal")
+                or profile.get("diet") not in ("vegan", "vegetarian", "mixed")
+                or profile["diet"] != targets.get("diet")
+                or not isinstance(meals, list) or len(meals) != 4
+                or not all(isinstance(m, dict) and isinstance(m.get("portions"), list) for m in meals)):
+            return ""
+    totals = []
+    for key in ("calories", "protein", "carbs", "fat"):
+        value = targets.get(key)
+        if amount(value, 99999) and value > 0:
+            unit = "kcal" if key == "calories" else "g " + key
+            totals.append(f"{value} {unit}")
+    if not totals:
+        return ""
+    source = "custom" if custom else "meal plan"
+    return f"FitCore daily targets ({source}): " + ", ".join(totals)
+
+
+def build_profile_context(user_id: str, *, include_targets: bool = False) -> str:
     """Build member-provided context for the user message."""
     p = get_profile(user_id)
     if not p:
@@ -312,12 +399,20 @@ def build_profile_context(user_id: str) -> str:
         parts.append(f"Height: {hcm}cm")
     if p.get("goal"):
         parts.append(f"Goal: {goal_map.get(p['goal'], p['goal'])}")
+    diet = {"vegan": "vegan", "vegetarian": "vegetarian (no meat, fish or eggs)",
+            "mixed": "non-vegetarian"}.get(str(p.get("diet")))
+    if diet:
+        parts.append(f"Food preference: {diet}")
     if p.get("training_type"):
         parts.append(f"Trains: {train_map.get(p['training_type'], p['training_type'])}")
     if p.get("fitness_level"):
         parts.append(f"Level: {level_map.get(p['fitness_level'], p['fitness_level'])}")
     if p.get("days_per_week"):
         parts.append(f"Days/week: {p['days_per_week']}")
+    if include_targets:
+        targets = daily_target_context(user_id, p)
+        if targets:
+            parts.append(targets)
     if not parts:
         return ""
     return "User profile:\n" + "\n".join(f"  · {x}" for x in parts)
@@ -407,10 +502,9 @@ def user_sync():
     picture = metadata.get("avatar_url") or metadata.get("picture")
     identity = {
         "id": g.user_id,
-        "email": user.get("email") or None,
         "name": name[:120] if isinstance(name, str) else "",
         "picture": picture if bounded_text(picture, 2048) else None,
-        "provider": (user.get("app_metadata") or {}).get("provider", "email"),
+        "provider": "google",
         "updated_at": now_iso(),
     }
     try:
@@ -485,7 +579,7 @@ def chat():
         raise BadRequest()
     history = [{"role": item["role"], "content": item["content"]} for item in history[-20:]]
     try:
-        context = build_profile_context(user_id)
+        context = build_profile_context(user_id, include_targets=page in ("chat", "diet"))
     except (TypeError, ValueError, OverflowError):
         context = ""
     prompt = context + "\n\n" + message if context else message
@@ -495,16 +589,17 @@ def chat():
 
     try:
         response = groq_client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
             messages=[
                 {"role": "system",  "content": system},
                 *history[-20:],
                 {"role": "user",    "content": prompt},
             ],
-            max_tokens=1500,
+            **completion_options(2600),
             temperature=0.72,
         )
         reply = response.choices[0].message.content
+        if not isinstance(reply, str) or not reply.strip():
+            raise ValueError('Empty model response')
     except Exception as e:
         log.error("Groq failed (%s)", type(e).__name__)
         return jsonify({
@@ -525,13 +620,13 @@ def history_endpoint():
 
 @app.route("/clear", methods=["POST"])
 def clear_history():
-    data    = g.payload
-    user_id = g.user_id
-    page = data.get("page")
+    page = g.payload.get("page")
     if page not in CHAT_PAGES:
         raise BadRequest()
     try:
-        sb().table("messages").delete().eq("user_id", user_id).eq("page", page).execute()
+        result = sb().rpc("fitcore_clear_chat", {"p_page": page}).execute()
+        if result.data is not True:
+            return jsonify({"error": "Could not confirm chat removal. Please retry."}), 503
         return jsonify({"status": "cleared"})
     except (APIError, httpx.HTTPError) as error:
         return service_error(error)
@@ -605,7 +700,7 @@ def save_tasks():
     # Old clients used a single endpoint for both adds and plan replacements.
     # An ambiguous request must preserve the rest of the member's day.
     mode = data.get("mode", "custom")
-    if mode not in ("custom", "plan", "seed") or not isinstance(tasks, list) or not tasks:
+    if mode not in ("custom", "plan", "seed") or not isinstance(tasks, list) or (not tasks and mode != "plan"):
         return jsonify({"error": "Send at least one task."}), 400
     if len(tasks) > 100 or not all(valid_task(task) for task in tasks):
         raise BadRequest()
@@ -684,11 +779,22 @@ def update_task():
 def tasks_history():
     user_id = g.user_id
     try:
-        res = sb().table("tasks").select("*") \
-            .eq("user_id", user_id) \
-            .order("date") \
-            .execute()
-        rows = res.data or []
+        # A single PostgREST response can stop in the middle of a workout.
+        # Count once, then advance by ID so the day is aggregated in full.
+        rows = []
+        total = None
+        while total is None or len(rows) < total:
+            query = sb().table("tasks").select(
+                "id,date,day_type,week_number,completed", count="exact" if not rows else None
+            ).eq("user_id", user_id).order("id").limit(1000)
+            if rows:
+                query = query.gt("id", rows[-1]["id"])
+            result = query.execute()
+            if not rows:
+                total = result.count
+            if not result.data:
+                break
+            rows.extend(result.data)
 
         # Aggregate by date
         date_map = {}
@@ -780,12 +886,11 @@ def tasks_ai_feedback():
 
     try:
         res = groq_client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user",   "content": prompt},
             ],
-            max_tokens=200,
+            **completion_options(700),
             temperature=0.8,
         )
         return jsonify({"feedback": res.choices[0].message.content})
@@ -795,24 +900,34 @@ def tasks_ai_feedback():
 # ══════════════════════════════════════════════════════════════
 # PROGRESS  (weight log)
 # ══════════════════════════════════════════════════════════════
+def confirm_entry(result, date):
+    # PostgREST returns the written row by default. An empty result does not
+    # confirm a save, particularly for append-only journal entries.
+    if not result.data:
+        return jsonify({"error": "Save not confirmed. Check your history before retrying."}), 503
+    return jsonify({"status": "saved", "date": date})
+
+
 @app.route("/progress", methods=["POST"])
 def save_progress():
     data         = g.payload
     user_id = g.user_id
     weight       = data.get("weight")
     workout_done = data.get("workout_done", False)
-    if not amount(weight, 1000) or not weight or not isinstance(workout_done, bool):
+    # The database stores kilograms to one decimal place. Smaller values
+    # round to zero and would disappear from the progress chart.
+    if not amount(weight, 1000) or weight < 0.05 or not isinstance(workout_done, bool):
         raise BadRequest()
     date         = data.get("date", today_str())
 
     try:
-        sb().table("progress").upsert({
+        result = sb().table("progress").upsert({
             "user_id":      user_id,
             "weight":       weight,
             "workout_done": workout_done,
             "date":         date,
         }, on_conflict="user_id,date").execute()
-        return jsonify({"status": "saved", "date": date})
+        return confirm_entry(result, date)
     except (APIError, httpx.HTTPError) as error:
         return service_error(error)
 
@@ -846,7 +961,7 @@ def save_mood():
         return jsonify({"error": "score required"}), 400
 
     try:
-        sb().table("mood_log").upsert({
+        result = sb().table("mood_log").upsert({
             "user_id": user_id,
             "date":    date,
             "score":   score,
@@ -854,7 +969,7 @@ def save_mood():
             "label":   data.get("label", ""),
             "note":    data.get("note", ""),
         }, on_conflict="user_id,date").execute()
-        return jsonify({"status": "saved", "date": date})
+        return confirm_entry(result, date)
     except (APIError, httpx.HTTPError) as error:
         return service_error(error)
 
@@ -862,10 +977,12 @@ def save_mood():
 def get_mood():
     user_id = g.user_id
     limit = history_limit(30)
+    offset = max(0, request.args.get("offset", default=0, type=int))
     try:
-        res = sb().table("mood_log").select("*") \
+        res = sb().table("mood_log").select("id,date,score,emoji,label,note,created_at") \
             .eq("user_id", user_id) \
             .order("date", desc=True) \
+            .offset(offset) \
             .limit(limit) \
             .execute()
         return jsonify({"mood_log": res.data or []})
@@ -888,14 +1005,14 @@ def save_journal():
         return jsonify({"error": "text required"}), 400
 
     try:
-        sb().table("journal").insert({
+        result = sb().table("journal").insert({
             "user_id":    user_id,
             "date":       date,
             "text":       text,
             "mood":       data.get("mood", ""),
             "created_at": now_iso(),
         }).execute()
-        return jsonify({"status": "saved", "date": date})
+        return confirm_entry(result, date)
     except (APIError, httpx.HTTPError) as error:
         return service_error(error)
 
@@ -903,10 +1020,13 @@ def save_journal():
 def get_journal():
     user_id = g.user_id
     limit = history_limit(20)
+    offset = max(0, request.args.get("offset", default=0, type=int))
     try:
-        res = sb().table("journal").select("*") \
+        res = sb().table("journal").select("id,date,text,mood,created_at") \
             .eq("user_id", user_id) \
             .order("created_at", desc=True) \
+            .order("id", desc=True) \
+            .offset(offset) \
             .limit(limit) \
             .execute()
         return jsonify({"entries": res.data or []})

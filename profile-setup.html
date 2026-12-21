@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
+  <link rel="icon" href="logo.png">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex,nofollow">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-visual">
@@ -13,6 +14,8 @@
   <link rel="stylesheet" href="fitcore.css">
   <script src="fitcore-ui.js"></script>
   <script src="fitcore-plans.js" defer></script>
+  <script src="fitcore-menu.js" defer></script>
+  <script src="nutrition.js" defer></script>
   <script src="setup-screen.js" defer></script>
 </head>
 <body class="gateway">
@@ -26,6 +29,7 @@
 
         <section class="entry setup-entry" id="loading">
           <p class="m" role="status">Loading your profile…</p>
+          <div class="setup-track" aria-hidden="true"></div>
           <div hidden><button type="button" class="btn" data-act="reload">Try again</button></div>
         </section>
 
@@ -33,7 +37,7 @@
           <div class="row spread"><span class="previewline">Profile setup</span><span class="m fine">1 of 2</span></div>
           <div class="bar" aria-hidden="true"><i style="width:50%"></i></div>
           <h1 tabindex="-1">About you</h1>
-          <p class="m">Your measurements help Fitcore tailor your training plan.</p>
+          <p class="m">Add your age for a daily meal plan. You can skip meal planning on the next screen.</p>
           <form id="aboutform">
             <label class="field">Name or nickname
               <input id="alias" autocomplete="nickname" required maxlength="30">
@@ -62,18 +66,27 @@
         <section class="entry setup-entry" id="training" hidden>
           <div class="row spread"><span class="previewline">Profile setup</span><span class="m fine">2 of 2</span></div>
           <div class="bar" aria-hidden="true"><i style="width:100%"></i></div>
-          <h1 tabindex="-1">Your training</h1>
-          <p class="m">Choose a goal and a schedule that works for you.</p>
+          <h1 tabindex="-1">Training and nutrition</h1>
+          <p class="m">Choose your goal, schedule and food preference.</p>
           <form id="trainingform">
             <fieldset class="pickgroup"><legend>Goal</legend><div class="pick" id="goal"></div></fieldset>
             <fieldset class="pickgroup"><legend>Experience</legend><div class="pick" id="level"></div></fieldset>
             <fieldset class="pickgroup"><legend>Equipment</legend><div class="pick" id="place"></div></fieldset>
             <fieldset class="pickgroup"><legend>Workouts per week</legend><div class="pick" id="days"></div></fieldset>
+            <fieldset class="pickgroup"><legend>Daily meal plan</legend><div class="pick" id="diet"></div></fieldset>
+            <div id="meal-options" hidden>
+              <fieldset class="pickgroup" id="equation-field"><legend>Calorie equation</legend><div class="pick" id="equation"></div></fieldset>
+              <fieldset class="pickgroup"><legend>Usual activity, including work and exercise</legend><div class="pick" id="activity"></div></fieldset>
+              <div class="estimate">
+                <strong id="estimate" role="status"></strong>
+                <span class="fine">For adults 19+ only. Skip if pregnant, breastfeeding, recovering from an eating disorder or following a medical diet. Check all ingredients for allergies.</span>
+              </div>
+            </div>
             <div class="field-error" role="alert" id="save-error"></div>
-            <button class="btn mainlink" type="submit" data-act="applysetup">Save and create AI plan</button>
+            <button class="btn mainlink" type="submit" data-act="applysetup">Save and create plans</button>
             <div class="switchline">
               <button type="button" class="textlink" data-act="back">Back</button>
-              <button type="submit" class="textlink" data-act="saveonly">Save without AI plan</button>
+              <button type="submit" class="textlink" data-act="saveonly">Save without AI workout</button>
             </div>
           </form>
         </section>
@@ -81,6 +94,7 @@
         <section class="entry setup-entry" id="planning" hidden>
           <h1 tabindex="-1">Profile saved</h1>
           <p class="m" role="status">Creating your training plan…</p>
+          <div class="setup-track" aria-hidden="true"></div>
           <div hidden>
             <button type="button" class="btn mainlink" data-act="retryplan">Retry plan</button>
             <div class="switchline"><a href="index.html" class="textlink" data-act="skipplan">Open dashboard</a></div>

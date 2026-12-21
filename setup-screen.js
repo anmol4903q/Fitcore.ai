@@ -11,12 +11,16 @@
     height_unit: { cm: 'cm', ft: 'ft' },
     weight_unit: { kg: 'kg', lbs: 'lbs' },
     gender: { male: 'Male', female: 'Female', other: 'Other', '': 'Skip' },
+    equation: { male: 'Male', female: 'Female' },
+    diet: { vegetarian: 'Vegetarian', vegan: 'Vegan', mixed: 'Non-vegetarian', '': 'Skip' },
+    activity: { inactive: 'Inactive', low: 'Lightly active', active: 'Active', very: 'Very active' },
     goal: goals,
     level: { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' },
     place: { gym: 'Gym', home_dumbbell: 'Home dumbbells', calisthenics: 'Bodyweight', hybrid: 'Gym and home' },
     days: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7' }
   };
   const selected = {};
+  const aiUnavailable = window.parent.FITCORE_CONFIG?.aiEnabled === false;
   let original = {};
   let editing = false;
   let pendingPlan;
@@ -31,6 +35,8 @@
   button('retryplan').addEventListener('click', createPlan);
 
   function show(id) {
+    const goingBack = id === 'about' && !byId('training').hidden;
+    byId('about').classList.toggle('step-back', goingBack);
     for (const section of document.querySelectorAll('.setup-entry')) section.hidden = section.id !== id;
     byId('pg').scrollTop = 0;
     byId(id).querySelector('h1')?.focus({ preventScroll: true });
@@ -63,11 +69,31 @@
       option.addEventListener('click', () => {
         if (key === 'height_unit' || key === 'weight_unit') updateUnits(key, code);
         choose(key, code);
+        if (['goal','diet','activity','equation'].includes(key)) updateEstimate();
         byId('save-error').textContent = '';
       });
       area.append(option);
     }
     choose(key, String(value));
+  }
+
+  function nutritionInputs() {
+    return {
+      age: byId('age').value, gender: selected.gender || '',
+      weight: byId('weight').valueAsNumber, weight_unit: selected.weight_unit,
+      height: byId('height').valueAsNumber, height_unit: selected.height_unit,
+      equation: selected.diet ? selected.equation || '' : '',
+      goal: selected.goal, diet: selected.diet || '', activity: selected.diet ? selected.activity || '' : ''
+    };
+  }
+
+  function updateEstimate() {
+    byId('meal-options').hidden = !selected.diet;
+    if (!selected.diet) return;
+    const result = FitcoreNutrition.estimate(nutritionInputs());
+    const manual = fitcoreState.getItem('fitcore_macro_targets_v1');
+    byId('estimate').textContent = result.reason || 'About ' + result.calories.toLocaleString('en-US') +
+      ' kcal per day.' + (manual ? ' Your custom targets stay in place.' : ' You can adjust this in Nutrition.');
   }
 
   function updateUnits(key, unit) {
@@ -112,13 +138,21 @@
     updateUnits('height_unit', selected.height_unit);
     updateUnits('weight_unit', selected.weight_unit);
     renderOptions('gender', original.gender || '');
+    renderOptions('equation', original.equation || original.gender);
+    renderOptions('diet', editing ? original.diet || '' : undefined);
+    renderOptions('activity', original.activity || '');
     renderOptions('goal', original.goal);
     renderOptions('level', original.fitness_level);
     renderOptions('place', original.training_type);
     renderOptions('days', original.days_per_week || 4);
+    if (aiUnavailable && !editing) {
+      byId('training').querySelector('p').textContent = 'AI is offline. You can add exercises manually after saving.';
+      button('applysetup').textContent = 'Save profile';
+      button('saveonly').remove();
+    }
     if (editing) {
       byId('cancel').hidden = false;
-      byId('training').querySelector('p').textContent = 'Your current plan stays in place. You can generate a new one in Workouts.';
+      byId('training').querySelector('p').textContent = 'Saving updates your meal plan and keeps your current workout.';
       button('applysetup').textContent = 'Save profile';
       button('saveonly').remove();
     }
@@ -133,6 +167,8 @@
       byId('alias').reportValidity();
       return;
     }
+    if (!selected.equation && ['male','female'].includes(selected.gender)) choose('equation', selected.gender);
+    updateEstimate();
     show('training');
   });
 
@@ -148,25 +184,32 @@
       byId(key).firstElementChild.focus();
       return;
     }
+    if (selected.diet === undefined) {
+      error.textContent = 'Choose a food preference or skip the meal plan.';
+      byId('diet').firstElementChild.focus();
+      return;
+    }
     const profile = {
       ...original,
       nickname: byId('alias').value.trim(),
       name: identity.name,
-      age: byId('age').value,
-      gender: selected.gender || '',
-      weight: byId('weight').valueAsNumber,
-      weight_unit: selected.weight_unit,
-      height: byId('height').valueAsNumber,
-      height_unit: selected.height_unit,
-      goal: selected.goal,
+      ...nutritionInputs(),
       fitness_level: selected.level,
       training_type: selected.place,
       days_per_week: Number(selected.days)
     };
 
+    const menu = profile.diet ? FitcoreNutrition.create(profile) : null;
+    if (menu?.reason) {
+      error.textContent = menu.reason;
+      byId(!profile.equation ? 'equation' : !profile.activity ? 'activity' : 'diet').firstElementChild.focus();
+      return;
+    }
+
     setBusy(true);
     const submit = event.submitter || button('applysetup');
     submit.textContent = 'Saving…';
+    submit.setAttribute('aria-busy', 'true');
     try {
       const response = await fitcoreFetch(BACKEND + '/profile/save', {
         method: 'POST',
@@ -175,15 +218,20 @@
       });
       if (!response.ok || (await response.json()).status !== 'saved') throw new Error();
       fitcoreState.setItem(profileKey, JSON.stringify(profile));
+      // Save the menu and its totals together. A workout retry must never
+      // overwrite manually entered targets or add food to the member's log.
+      if (menu) fitcoreState.setItem('fitcore_meal_plan_v1', JSON.stringify(menu));
+      else fitcoreState.removeItem('fitcore_meal_plan_v1');
       await window.parent.FitcoreStorage.flush();
     } catch {
-      error.textContent = 'Could not finish saving your profile. Your choices are still here.';
+      error.textContent = 'Could not finish saving your profile and preferences. Your choices are still here.';
+      submit.removeAttribute('aria-busy');
       submit.textContent = saveOnly ? 'Retry without AI' : 'Retry save';
       setBusy(false);
       submit.focus();
       return;
     }
-    if (editing || saveOnly) {
+    if (editing || saveOnly || aiUnavailable) {
       location.replace('index.html');
       return;
     }
@@ -196,25 +244,35 @@
     setBusy(true);
     const status = byId('planning').querySelector('[role=status]');
     button('retryplan').parentElement.hidden = true;
-    status.textContent = pendingPlan ? 'Saving your training plan…' : 'Creating your training plan…';
+    const saved = original.diet ? 'Your meal plan is in Nutrition. ' : '';
+    status.textContent = saved + (pendingPlan ? 'Saving your training plan…' : 'Creating your training plan…');
     try {
       // Keep a valid result through save retries without repeating the AI request.
       pendingPlan ??= await FitcorePlans.generate(original);
+      status.textContent = 'Saving your training plan…';
       if (!planSaved) {
         await saveWorkoutPlan(pendingPlan.plan, pendingPlan.raw);
         planSaved = true;
       }
       await window.parent.FitcoreStorage.flush();
+      // Carry the confirmation to the dashboard without delaying navigation.
+      window.parent.fitcorePlanReadyFor = identity.uid;
       location.replace('index.html');
     } catch {
-      status.textContent = pendingPlan
-        ? 'Your profile is saved. Fitcore could not finish saving your workout plan.'
-        : 'Your profile is saved. Try creating your plan again now or later in Workouts.';
+      status.textContent = (saved || 'Your profile is saved. ') + (pendingPlan
+        ? 'Fitcore could not finish saving your workout plan.'
+        : 'Try creating your workout again now or later in Workouts.');
       button('retryplan').parentElement.hidden = false;
       setBusy(false);
       button('retryplan').focus();
     }
   }
 
-  load();
+  // Keep the shell loader up until the form or its retry action is ready.
+  const loading = byId('loading');
+  loading.setAttribute('data-starting', '');
+  load().finally(() => {
+    loading.removeAttribute('data-starting');
+    window.parent.fitcoreScreenReady(document);
+  });
 })();
