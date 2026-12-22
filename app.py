@@ -26,7 +26,7 @@ app.config["MAX_CONTENT_LENGTH"] = 256 * 1024
 # Origins alone cannot establish identity. Every private request also needs a verified token.
 ALLOWED_ORIGINS = {
     "https://anmol4903q.github.io",
-    "https://fitcore.vercel.app"
+    "https://fitcore-ai-eight.vercel.app"
 }
 if not os.environ.get("RENDER"):
     ALLOWED_ORIGINS.update({"http://localhost:5500", "http://127.0.0.1:5500"})
