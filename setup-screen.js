@@ -92,7 +92,7 @@
     if (!selected.diet) return;
     const result = FitcoreNutrition.estimate(nutritionInputs());
     const manual = fitcoreState.getItem('fitcore_macro_targets_v1');
-    byId('estimate').textContent = result.reason || 'About ' + result.calories.toLocaleString('en-US') +
+    byId('estimate').textContent = (result.reason ? result.reason + ' You can still save your profile without an automatic meal plan.' : '') || 'About ' + result.calories.toLocaleString('en-US') +
       ' kcal per day.' + (manual ? ' Your custom targets stay in place.' : ' You can adjust this in Nutrition.');
   }
 
@@ -199,12 +199,10 @@
       days_per_week: Number(selected.days)
     };
 
-    const menu = profile.diet ? FitcoreNutrition.create(profile) : null;
-    if (menu?.reason) {
-      error.textContent = menu.reason;
-      byId(!profile.equation ? 'equation' : !profile.activity ? 'activity' : 'diet').firstElementChild.focus();
-      return;
-    }
+    const estimate = profile.diet ? FitcoreNutrition.create(profile) : null;
+    // Nutrition eligibility must not prevent saving a valid profile.
+    const menu = estimate?.reason ? null : estimate;
+    if (estimate?.reason && !window.confirm(estimate.reason + '\n\nSave your profile without an automatic meal plan?')) return;
 
     setBusy(true);
     const submit = event.submitter || button('applysetup');
@@ -244,7 +242,7 @@
     setBusy(true);
     const status = byId('planning').querySelector('[role=status]');
     button('retryplan').parentElement.hidden = true;
-    const saved = original.diet ? 'Your meal plan is in Nutrition. ' : '';
+    const saved = fitcoreState.getItem('fitcore_meal_plan_v1') ? 'Your meal plan is in Nutrition. ' : '';
     status.textContent = saved + (pendingPlan ? 'Saving your training plan…' : 'Creating your training plan…');
     try {
       // Keep a valid result through save retries without repeating the AI request.
