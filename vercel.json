@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "buildCommand": "mkdir -p dist && cp *.html *.css *.js *.png *.gif public-config.json dist/",
+  "outputDirectory": "dist",
+  "installCommand": "echo 'No dependencies required'"
+}
