@@ -199,10 +199,10 @@
       days_per_week: Number(selected.days)
     };
 
-    const menu = profile.diet ? FitcoreNutrition.create(profile) : null;
-    if (menu?.reason) {
-      error.textContent = menu.reason;
-      byId(!profile.equation ? 'equation' : !profile.activity ? 'activity' : 'diet').firstElementChild.focus();
+    const result = profile.diet ? FitcoreNutrition.create(profile) : null;
+    const menu = result?.reason ? null : result;
+    if (result?.reason && !window.confirm(result.reason + '\n\nSave your profile without an automatic meal plan?')) {
+      error.textContent = result.reason;
       return;
     }
 
@@ -244,7 +244,7 @@
     setBusy(true);
     const status = byId('planning').querySelector('[role=status]');
     button('retryplan').parentElement.hidden = true;
-    const saved = original.diet ? 'Your meal plan is in Nutrition. ' : '';
+    const saved = fitcoreState.getItem('fitcore_meal_plan_v1') ? 'Your meal plan is in Nutrition. ' : '';
     status.textContent = saved + (pendingPlan ? 'Saving your training plan…' : 'Creating your training plan…');
     try {
       // Keep a valid result through save retries without repeating the AI request.
