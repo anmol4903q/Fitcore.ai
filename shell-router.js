@@ -130,12 +130,9 @@
           saveAlert.hidden = true;
           mount('auth.html');
         });
-        const user = await Promise.race([
-  FitcoreAuth.ready(),
-  new Promise(resolve => setTimeout(() => resolve(null), 8000))
-]);
-if (user) mount(window.fitcoreDestination());
-else mount('auth.html');
+        const user = await FitcoreAuth.ready();
+        if (user) mount(window.fitcoreDestination());
+        else mount('auth.html');
       } catch (error) {
         if (error.cause === 'oauth') {
           mount('auth.html?error=oauth');

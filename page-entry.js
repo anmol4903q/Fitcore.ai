@@ -13,6 +13,12 @@
       if (query.has(key)) shell.searchParams.set(key, query.get(key));
     }
     shell.hash = location.hash;
+    if (page === 'app.html' || shell.href === location.href) {
+      document.addEventListener('DOMContentLoaded', () => {
+        document.body.textContent = 'Fitcore could not initialize its application shell. Please reload after the next deployment.';
+      }, {once: true});
+      return;
+    }
     location.replace(shell.href);
     return;
   }

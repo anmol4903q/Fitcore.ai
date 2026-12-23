@@ -30,7 +30,7 @@
     ${bends}
     <g fill="white" opacity=".83"><path d="M26 468h28v4H26zM26 482h28v4H26zM26 496h28v4H26z"/></g>
   </g></g></svg>`
-  document.querySelector('.brand-side').insertAdjacentHTML('beforeend', track);
+  document.querySelector('.brand-side')?.insertAdjacentHTML('beforeend', track);
 
   const google = document.querySelector('[data-act="google"]');
   const acceptance = document.getElementById('accept-policy');
