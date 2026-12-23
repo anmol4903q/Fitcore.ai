@@ -2,76 +2,1847 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha384-T5CB8/Vr1f54AJYSYMgLsnGKDx/OCCry7PkEA5L5+SA2wERmMTLcPugNVkIWKeA9' 'sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ' 'sha384-UvP6nbHbHf+IKABa6OsWGuDedcfrmfLq+H1Z2NmlqN4dL+EAAZ3HyGLxKdFlRUHh' 'sha384-6qAV/1tufNNoCNU4LGcUh/rn3ZLrtDTooaDPEmdZ+uv726iKbIn+qVfnZ4PErNWi'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
-<meta name="referrer" content="no-referrer">
-<link rel="icon" href="logo.png">
-<title>Fitcore.ai | Workouts, Nutrition &amp; Progress</title>
-<meta name="description" content="Plan workouts, log meals and water, and follow your progress in one fitness dashboard.">
-<meta name="theme-color" content="#ffffff">
-<meta name="color-scheme" content="light dark">
-<meta name="robots" content="index,follow,max-image-preview:large">
-<link rel="canonical" href="https://anmol4903q.github.io/Fitcore.ai/">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Fitcore.ai">
-<meta property="og:title" content="Fitcore.ai | Workouts, Nutrition &amp; Progress">
-<meta property="og:description" content="Plan workouts, log meals and water, and follow your progress in one fitness dashboard.">
-<meta property="og:url" content="https://anmol4903q.github.io/Fitcore.ai/">
-<meta property="og:image" content="https://anmol4903q.github.io/Fitcore.ai/Fitcore-Preview.png">
-<meta property="og:image:type" content="image/png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Fitcore.ai. Your fitness dashboard. Plan workouts, log meals and track your progress.">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Fitcore.ai | Workouts, Nutrition &amp; Progress">
-<meta name="twitter:description" content="Plan workouts, log meals and water, and follow your progress in one fitness dashboard.">
-<meta name="twitter:image" content="https://anmol4903q.github.io/Fitcore.ai/Fitcore-Preview.png">
-<meta name="twitter:image:alt" content="Fitcore.ai. Your fitness dashboard. Plan workouts, log meals and track your progress.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://*.googleusercontent.com https://googleusercontent.com; connect-src 'self' https://eswkbttcgeqbuuadxnbg.supabase.co https://fitcore-backend-ib8k.onrender.com; frame-src 'self'">
+  <link rel="icon" href="logo.png">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
+  <meta name="description" content="Personalized workouts, intelligent nutrition guidance, AI coaching and progress tracking with Fitcore.ai.">
+  <meta property="og:title" content="FitCore.ai — Your fitness journey. Reimagined.">
+  <meta property="og:description" content="Personalized workouts, nutrition guidance, AI coaching and progress tracking — built around you.">
+  <meta property="og:image" content="https://anmol4903q.github.io/Fitcore.ai/Fitcore-Preview.png">
+  <title>Find your rhythm | Fitcore.ai</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Red+Hat+Mono:wght@500&family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <script src="page-entry.js"></script>
+  <link rel="stylesheet" href="fitcore.css">
+  <script src="supabase-config.js"></script>
+  <script src="fitcore-ui.js"></script>
+  <script src="auth-screen.js" defer></script>
   <style>
-    * { box-sizing: border-box; }
-    :root { color-scheme: light; --paper: #fff; --ink: #0e1d3c; }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme]) { color-scheme: dark; --paper: #0a162a; --ink: #f0f5ff; }
+    /* 1. Design Tokens (Light + Automatic Dark Sync) */
+    :root {
+      --fc-navy: #102C65;
+      --fc-cobalt: #345FD5;
+      --fc-sky: #5AA9E6;
+
+      --fc-primary: #102C65;
+      --fc-on-primary: #FFFFFF;
+      --fc-surface: #FFFFFF;
+      --fc-surface-low: #F5F7FB;
+      --fc-surface-container: #E9EEF8;
+      --fc-on-surface: #0C1A37;
+      --fc-on-surface-variant: #52627C;
+      --fc-outline: #DFE5EF;
+      --fc-outline-variant: #D0D9E9;
+      --fc-focus: #345FD5;
+      --fc-good: #135E64;
+      --fc-bad: #A32C52;
+
+      --fc-font-display: "Wix Madefor Display", system-ui, -apple-system, sans-serif;
+      --fc-font-body: "Instrument Sans", system-ui, -apple-system, sans-serif;
+      --fc-font-mono: "Red Hat Mono", ui-monospace, monospace;
     }
-    :root[data-theme=dark] { color-scheme: dark; --paper: #0a162a; --ink: #f0f5ff; }
-    body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.5 system-ui,sans-serif; }
-    #loader:not([hidden]) { display: grid; place-items: center; position: fixed; inset: 0; z-index: 2; background: var(--paper); pointer-events: none; }
-    #loader img { display: block; width: clamp(112px,min(31vw,50svh),184px); max-width: 85vmin; height: auto; }
-    @media (prefers-reduced-motion: reduce) { #loader img { width: 96px; border-radius: 20px; } }
-    #status { margin: 0; padding: 2rem 2rem 1rem; max-width: 40rem; }
-    #retry { margin-inline: 2rem; min-height: 44px; padding-inline: 1rem; }
-    #screen { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
-    #sync-alert { position: fixed; z-index: 1; bottom: 1rem; left: 1rem; padding: .7rem 1rem; background: #fff5d9; color: #35290c; border: 1px solid #8e7133; }
-    button { font: inherit; cursor: pointer; }
+
+    html[data-theme="dark"],
+    html.dark,
+    body[data-theme="dark"],
+    body.dark {
+      --fc-primary: #95B3FF;
+      --fc-on-primary: #0A1D42;
+      --fc-surface: #0B1220;
+      --fc-surface-low: #111D30;
+      --fc-surface-container: #1C2B44;
+      --fc-on-surface: #F0F5FF;
+      --fc-on-surface-variant: #A6B6D2;
+      --fc-outline: #25344E;
+      --fc-outline-variant: #354763;
+      --fc-focus: #ADC4FF;
+      --fc-good: #83E2DF;
+      --fc-bad: #FFA0BD;
+    }
+
+    /* 2. Force-Unlock Scroll & Isolate from fitcore.css App Shell */
+    html {
+      height: auto !important;
+      min-height: 100% !important;
+      max-height: none !important;
+      overflow-x: hidden !important;
+      overflow-y: auto !important;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      html { scroll-behavior: smooth; }
+    }
+
+    body.gateway {
+      display: block !important;
+      position: static !important;
+      height: auto !important;
+      min-height: 100vh !important;
+      max-height: none !important;
+      overflow-x: hidden !important;
+      overflow-y: auto !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: var(--fc-surface) !important;
+      color: var(--fc-on-surface) !important;
+      font-family: var(--fc-font-body) !important;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body.gateway .main,
+    body.gateway #pg {
+      display: block !important;
+      position: static !important;
+      width: 100% !important;
+      max-width: none !important;
+      height: auto !important;
+      min-height: 100vh !important;
+      max-height: none !important;
+      overflow: visible !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: transparent !important;
+      border: 0 !important;
+      grid-template-columns: none !important;
+    }
+
+    .landing {
+      display: block;
+      width: 100%;
+      color: var(--fc-on-surface);
+      background: var(--fc-surface);
+    }
+
+    .landing *,
+    .landing *::before,
+    .landing *::after {
+      box-sizing: border-box;
+    }
+
+    .landing [hidden] {
+      display: none !important;
+    }
+
+    .landing a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .landing svg {
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .landing :focus-visible {
+      outline: 2px solid var(--fc-focus);
+      outline-offset: 2px;
+    }
+
+    /* 3. Shared Layout & Helpers */
+    .fc-container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .fc-stroke-primary { stroke: var(--fc-primary); }
+    .fc-stroke-sky { stroke: var(--fc-sky); }
+    .fc-stroke-outline { stroke: var(--fc-outline); }
+    .fc-fill-cobalt { fill: var(--fc-cobalt); }
+    html[data-theme="dark"] .fc-fill-cobalt,
+    html.dark .fc-fill-cobalt { fill: var(--fc-sky); }
+
+    .fc-mono {
+      font-family: var(--fc-font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fc-muted {
+      color: var(--fc-on-surface-variant);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .fc-text-primary { color: var(--fc-primary); }
+    .fc-text-good { color: var(--fc-good); }
+    .fc-text-strong { color: var(--fc-on-surface); font-size: 14px; font-weight: 500; }
+
+    /* 4. Top Navigation */
+    .fc-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      width: 100%;
+      background: var(--fc-surface);
+      border-bottom: 1px solid var(--fc-outline);
+    }
+
+    .fc-topbar-inner {
+      height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      position: relative;
+    }
+
+    .fc-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      border-radius: 6px;
+    }
+
+    .fc-brand-name {
+      font-family: var(--fc-font-display);
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--fc-on-surface);
+    }
+
+    .fc-accent { color: var(--fc-cobalt); }
+    html[data-theme="dark"] .fc-accent,
+    html.dark .fc-accent { color: var(--fc-primary); }
+
+    .fc-links {
+      display: flex;
+      align-items: center;
+      gap: 32px;
+    }
+
+    .fc-links a {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--fc-on-surface-variant);
+      transition: color 150ms ease;
+    }
+
+    .fc-links a:hover { color: var(--fc-on-surface); }
+
+    .fc-topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Buttons */
+    .fc-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 22px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: transform 150ms ease, opacity 150ms ease, background-color 150ms ease;
+    }
+
+    .fc-btn:active { transform: scale(0.98); }
+
+    .fc-btn-primary {
+      background: var(--fc-primary);
+      color: var(--fc-on-primary) !important;
+    }
+    .fc-btn-primary:hover { opacity: 0.93; }
+
+    .fc-btn-secondary {
+      background: var(--fc-surface-container);
+      color: var(--fc-primary) !important;
+      border-color: var(--fc-outline);
+    }
+    .fc-btn-secondary:hover { background: var(--fc-surface-low); }
+
+    .fc-btn-white {
+      min-height: 48px;
+      padding: 0 26px;
+      background: #FFFFFF;
+      color: var(--fc-navy) !important;
+    }
+    .fc-btn-white:hover { opacity: 0.94; }
+
+    /* Pure CSS Mobile Menu Drawer */
+    .fc-mobile-nav {
+      display: none;
+    }
+
+    .fc-mobile-nav summary {
+      list-style: none;
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--fc-on-surface);
+      cursor: pointer;
+    }
+
+    .fc-mobile-nav summary::-webkit-details-marker { display: none; }
+    .fc-mobile-nav summary:hover { background: var(--fc-surface-container); }
+
+    .fc-drawer {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 100%;
+      z-index: 40;
+      background: var(--fc-surface);
+      border-bottom: 1px solid var(--fc-outline);
+      padding: 12px 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 16px 36px rgba(12, 26, 55, 0.12);
+    }
+
+    .fc-drawer a:not(.fc-btn) {
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--fc-on-surface);
+    }
+
+    /* 5. Hero Section */
+    .fc-hero {
+      padding-top: 76px;
+      padding-bottom: 56px;
+    }
+
+    .fc-hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: 36px;
+      align-items: center;
+    }
+
+    .fc-hero-copy {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 22px;
+      min-width: 0;
+    }
+
+    .fc-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 14px;
+      border-radius: 9999px;
+      background: var(--fc-surface-container);
+      border: 1px solid var(--fc-outline);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fc-primary);
+    }
+
+    .fc-pill-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background: var(--fc-cobalt);
+    }
+    html[data-theme="dark"] .fc-pill-dot,
+    html.dark .fc-pill-dot { background: var(--fc-primary); }
+
+    .fc-hero-title {
+      margin: 0;
+      font-family: var(--fc-font-display);
+      font-size: clamp(34px, 4.6vw, 62px);
+      line-height: 1.08;
+      letter-spacing: -0.035em;
+      font-weight: 700;
+      color: var(--fc-on-surface);
+    }
+
+    .fc-hero-sub {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.62;
+      color: var(--fc-on-surface-variant);
+      max-width: 46ch;
+    }
+
+    .fc-hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding-top: 4px;
+    }
+
+    /* Hero Desktop Mockup */
+    .fc-hero-visual {
+      position: relative;
+      min-width: 0;
+    }
+
+    .fc-window {
+      border-radius: 20px;
+      border: 1px solid var(--fc-outline);
+      background: var(--fc-surface);
+      box-shadow: 0 24px 56px rgba(12, 26, 55, 0.11);
+      overflow: hidden;
+    }
+
+    .fc-window-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 18px;
+      background: var(--fc-surface-low);
+      border-bottom: 1px solid var(--fc-outline);
+    }
+
+    .fc-window-dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .fc-window-dots span {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background: var(--fc-outline-variant);
+    }
+
+    .fc-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 9999px;
+      background: var(--fc-surface-container);
+      color: var(--fc-primary);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .fc-badge-good {
+      background: var(--fc-surface);
+      border: 1px solid var(--fc-outline);
+      color: var(--fc-good);
+      font-family: var(--fc-font-mono);
+    }
+
+    .fc-window-shell {
+      display: grid;
+      grid-template-columns: 158px minmax(0, 1fr);
+      min-height: 380px;
+    }
+
+    .fc-mock-sidebar {
+      border-right: 1px solid var(--fc-outline);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: var(--fc-surface);
+    }
+
+    .fc-mock-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 4px;
+      margin-bottom: 16px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .fc-mock-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .fc-mock-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fc-on-surface-variant);
+    }
+
+    .fc-mock-item.is-active {
+      background: var(--fc-primary);
+      color: var(--fc-on-primary);
+    }
+
+    .fc-mock-user {
+      padding-top: 14px;
+      border-top: 1px solid var(--fc-outline);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .fc-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      background: var(--fc-surface-container);
+      color: var(--fc-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .fc-user-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .fc-user-meta strong { font-size: 12px; line-height: 1.25; }
+    .fc-user-meta span { font-family: var(--fc-font-mono); font-size: 11px; color: var(--fc-on-surface-variant); }
+
+    .fc-canvas {
+      padding: 20px;
+      background: var(--fc-surface-low);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .fc-canvas-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .fc-canvas-title { font-size: 16px; font-weight: 600; color: var(--fc-on-surface); }
+    .fc-canvas-sub { font-size: 12px; font-weight: 500; color: var(--fc-on-surface-variant); margin-top: 2px; }
+
+    .fc-tiles {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .fc-tile {
+      padding: 16px;
+      border-radius: 14px;
+      background: var(--fc-surface);
+      border: 1px solid var(--fc-outline);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .fc-tile-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fc-on-surface-variant);
+    }
+
+    .fc-tile-val {
+      font-family: var(--fc-font-display);
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--fc-on-surface);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fc-tile-val small {
+      font-family: var(--fc-font-body);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--fc-on-surface-variant);
+    }
+
+    .fc-tile-sub {
+      font-size: 12px;
+      color: var(--fc-on-surface-variant);
+      margin-top: 3px;
+    }
+
+    .fc-progress {
+      height: 4px;
+      width: 100%;
+      border-radius: 9999px;
+      background: var(--fc-surface-container);
+      overflow: hidden;
+    }
+
+    .fc-progress-fill {
+      height: 100%;
+      border-radius: 9999px;
+      background: var(--fc-primary);
+    }
+    .fc-progress-fill.is-cobalt { background: var(--fc-cobalt); }
+    .fc-progress-fill.is-good { background: var(--fc-good); }
+    html[data-theme="dark"] .fc-progress-fill.is-cobalt,
+    html.dark .fc-progress-fill.is-cobalt { background: var(--fc-sky); }
+
+    .fc-coach-strip {
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: var(--fc-surface);
+      border: 1px solid var(--fc-outline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .fc-coach-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .fc-coach-left p {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .fc-coach-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: var(--fc-surface-container);
+      color: var(--fc-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .fc-coach-tag {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fc-primary);
+      flex-shrink: 0;
+    }
+
+    /* Floating Weekly Streak Card */
+    .fc-float-card {
+      position: absolute;
+      bottom: -22px;
+      right: -12px;
+      width: 204px;
+      padding: 14px 16px;
+      border-radius: 20px;
+      border: 1px solid var(--fc-outline);
+      background: var(--fc-surface);
+      box-shadow: 0 18px 40px rgba(12, 26, 55, 0.14);
+    }
+
+    .fc-streak-bars {
+      margin-top: 10px;
+      height: 46px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .fc-streak-bar {
+      flex: 1;
+      border-radius: 4px;
+      background: var(--fc-surface-container);
+    }
+    .fc-streak-bar.is-primary { background: var(--fc-primary); }
+    .fc-streak-bar.is-cobalt { background: var(--fc-cobalt); }
+    html[data-theme="dark"] .fc-streak-bar.is-cobalt,
+    html.dark .fc-streak-bar.is-cobalt { background: var(--fc-sky); }
+
+    /* Mobile-Only Compact Hero Preview */
+    .fc-mobile-preview {
+      display: none;
+      padding: 16px;
+      border-radius: 20px;
+      border: 1px solid var(--fc-outline);
+      background: var(--fc-surface-low);
+      box-shadow: 0 12px 28px rgba(12, 26, 55, 0.08);
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .fc-mobile-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    /* 6. Sections & Pure-CSS 5-Tab Showcase */
+    .fc-section {
+      padding-top: 76px;
+      padding-bottom: 76px;
+      border-top: 1px solid var(--fc-outline);
+    }
+
+    .fc-section-intro { max-width: 560px; }
+
+    .fc-section-intro h2 {
+      margin: 0;
+      font-family: var(--fc-font-display);
+      font-size: clamp(26px, 3.4vw, 40px);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-weight: 600;
+    }
+
+    .fc-section-intro p {
+      margin: 10px 0 0;
+      font-size: 16px;
+      line-height: 1.6;
+      color: var(--fc-on-surface-variant);
+    }
+
+    .fc-showcase { position: relative; }
+
+    .fc-tab-radio {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+      width: 1px;
+      height: 1px;
+    }
+
+    .fc-features-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 28px;
+    }
+
+    .fc-tabs {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--fc-surface-low);
+      border: 1px solid var(--fc-outline);
+    }
+
+    .fc-tab {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 0 16px;
+      border-radius: 10px;
+      color: var(--fc-on-surface-variant);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+
+    .fc-tab:hover { background: var(--fc-surface-container); }
+
+    #fc-t-workout:checked ~ .fc-features-head label[for="fc-t-workout"],
+    #fc-t-nutrition:checked ~ .fc-features-head label[for="fc-t-nutrition"],
+    #fc-t-coach:checked ~ .fc-features-head label[for="fc-t-coach"],
+    #fc-t-progress:checked ~ .fc-features-head label[for="fc-t-progress"],
+    #fc-t-wellness:checked ~ .fc-features-head label[for="fc-t-wellness"] {
+      background: var(--fc-primary);
+      color: var(--fc-on-primary);
+    }
+
+    .fc-stage {
+      border-radius: 22px;
+      border: 1px solid var(--fc-outline);
+      background: var(--fc-surface-low);
+      padding: 32px;
+    }
+
+    .fc-panel {
+      display: none;
+      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+      gap: 32px;
+      align-items: center;
+    }
+
+    #fc-t-workout:checked ~ .fc-stage .fc-p-workout,
+    #fc-t-nutrition:checked ~ .fc-stage .fc-p-nutrition,
+    #fc-t-coach:checked ~ .fc-stage .fc-p-coach,
+    #fc-t-progress:checked ~ .fc-stage .fc-p-progress,
+    #fc-t-wellness:checked ~ .fc-stage .fc-p-wellness {
+      display: grid;
+    }
+
+    .fc-panel-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .fc-kicker {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fc-cobalt);
+    }
+    html[data-theme="dark"] .fc-kicker,
+    html.dark .fc-kicker { color: var(--fc-primary); }
+
+    .fc-panel-copy h3 {
+      margin: 0;
+      font-family: var(--fc-font-display);
+      font-size: 28px;
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+      font-weight: 600;
+    }
+
+    .fc-panel-copy p {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--fc-on-surface-variant);
+    }
+
+    .fc-checklist {
+      list-style: none;
+      margin: 4px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .fc-checklist li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .fc-card {
+      border-radius: 16px;
+      border: 1px solid var(--fc-outline);
+      background: var(--fc-surface);
+      padding: 22px;
+      box-shadow: 0 8px 24px rgba(12, 26, 55, 0.05);
+    }
+
+    .fc-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--fc-outline);
+    }
+
+    .fc-workout-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+      gap: 18px;
+      align-items: end;
+    }
+
+    .fc-workout-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--fc-outline);
+    }
+
+    .fc-workout-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .fc-workout-row strong { display: block; font-size: 14px; font-weight: 600; }
+    .fc-workout-row > div > span { font-size: 12px; color: var(--fc-on-surface-variant); }
+
+    .fc-timer-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 18px;
+    }
+
+    .fc-timer-digits {
+      font-family: var(--fc-font-display);
+      font-size: 28px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fc-timer-cta {
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--fc-primary);
+      color: var(--fc-on-primary);
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .fc-macro-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .fc-macro-card {
+      padding: 16px;
+      border-radius: 10px;
+      background: var(--fc-surface-low);
+      border: 1px solid var(--fc-outline);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .fc-macro-card strong {
+      font-family: var(--fc-font-display);
+      font-size: 20px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fc-chat-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .fc-chat-user {
+      align-self: flex-end;
+      max-width: 420px;
+      padding: 10px 16px;
+      border-radius: 14px;
+      background: var(--fc-primary);
+      color: var(--fc-on-primary);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .fc-chat-ai {
+      align-self: flex-start;
+      max-width: 480px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--fc-surface-low);
+      border: 1px solid var(--fc-outline);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .fc-stat-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .fc-big-stat {
+      font-family: var(--fc-font-display);
+      font-size: 38px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      margin: 4px 0;
+    }
+
+    .fc-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* 7. How It Works */
+    .fc-steps-grid {
+      margin-top: 28px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .fc-step-card {
+      padding: 24px;
+      border-radius: 16px;
+      border: 1px solid var(--fc-outline);
+      background: var(--fc-surface);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .fc-step-card h3 {
+      margin: 6px 0 8px;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    .fc-step-card p {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--fc-on-surface-variant);
+    }
+
+    .fc-step-foot {
+      padding-top: 14px;
+      border-top: 1px solid var(--fc-outline);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fc-on-surface-variant);
+    }
+
+    /* 8. Integrated Split-Screen Google Sign-In Section (Matches Stitch Auth Design) */
+    .fc-signin-section {
+      padding-top: 24px;
+      padding-bottom: 84px;
+      scroll-margin-top: 92px;
+    }
+
+    .fc-auth-split {
+      position: relative;
+      width: 100%;
+      min-height: 520px;
+      border-radius: 24px;
+      border: 1px solid var(--fc-outline);
+      background: var(--fc-surface);
+      box-shadow: 0 22px 54px rgba(12, 26, 55, 0.1);
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 5fr 7fr;
+    }
+
+    .fc-auth-brand {
+      position: relative;
+      overflow: hidden;
+      background: var(--fc-navy);
+      color: #FFFFFF;
+      padding: 32px 32px 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .fc-auth-arcs {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0.25;
+      pointer-events: none;
+    }
+
+    .fc-auth-brand-top {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .fc-brand-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--fc-font-display);
+      font-size: 20px;
+      font-weight: 600;
+      color: #FFFFFF;
+    }
+
+    .fc-back-pill {
+      padding: 6px 14px;
+      border-radius: 9999px;
+      background: rgba(28, 43, 68, 0.85);
+      color: #FFFFFF !important;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .fc-back-pill:hover { opacity: 0.9; }
+
+    .fc-auth-headline {
+      position: relative;
+      z-index: 1;
+      font-family: var(--fc-font-display);
+      font-size: clamp(40px, 4.6vw, 58px);
+      line-height: 1.02;
+      letter-spacing: -0.035em;
+      font-weight: 700;
+      color: #FFFFFF;
+      padding-top: 48px;
+    }
+
+    .fc-auth-headline em {
+      color: var(--fc-sky);
+      font-style: italic;
+    }
+
+    .fc-auth-emblem {
+      position: absolute;
+      left: 41.666%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 10;
+      width: 84px;
+      height: 84px;
+      border-radius: 9999px;
+      background: var(--fc-surface);
+      border: 1px solid var(--fc-outline);
+      box-shadow: 0 12px 30px rgba(12, 26, 55, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .fc-auth-col {
+      padding: 40px 44px 32px 72px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 28px;
+      background: var(--fc-surface);
+    }
+
+    /* Keep existing auth-screen.js .entry hooks styled cleanly */
+    .landing .entry {
+      width: 100%;
+      max-width: 400px;
+      margin: auto;
+      padding: 0;
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .landing .entry #signin-title {
+      margin: 0;
+      font-family: var(--fc-font-display);
+      font-size: clamp(28px, 3vw, 38px);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-weight: 600;
+      color: var(--fc-on-surface);
+    }
+
+    .landing .entry .m {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.5;
+      color: var(--fc-on-surface-variant);
+    }
+
+    .landing .entry .policy-check {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-top: 4px;
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--fc-on-surface-variant);
+      cursor: pointer;
+    }
+
+    .landing .entry .policy-check input {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--fc-primary);
+      flex-shrink: 0;
+    }
+
+    .landing .entry .policy-check a {
+      color: var(--fc-on-surface);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .landing .entry .btn.google {
+      width: 100%;
+      min-height: 48px;
+      padding: 0 20px;
+      margin-top: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--fc-outline-variant);
+      background: var(--fc-surface-low);
+      color: var(--fc-on-surface);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-family: var(--fc-font-body);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 150ms ease, opacity 150ms ease;
+    }
+
+    .landing .entry .btn.google:hover:not(:disabled) {
+      background: var(--fc-surface-container);
+    }
+
+    .landing .entry .btn.google:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .landing .entry .field-error {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--fc-bad);
+      color: var(--fc-bad);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .fc-auth-foot {
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fc-on-surface-variant);
+    }
+
+    /* 9. Footer */
+    .fc-footer {
+      border-top: 1px solid var(--fc-outline);
+      background: var(--fc-surface);
+    }
+
+    .fc-footer-inner {
+      padding-top: 28px;
+      padding-bottom: 28px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .fc-footer-brand {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    .fc-footer-brand strong { font-family: var(--fc-font-display); font-size: 14px; }
+    .fc-footer-brand span { color: var(--fc-on-surface-variant); }
+
+    .fc-footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fc-on-surface-variant);
+    }
+
+    .fc-footer-links a:hover { color: var(--fc-on-surface); }
+
+    /* 10. Subtle Entrance Animation */
+    @keyframes fc-enter {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .fc-hero-copy { animation: fc-enter 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+      .fc-hero-visual { animation: fc-enter 560ms cubic-bezier(0.2, 0.7, 0.2, 1) 120ms both; }
+    }
+
+    /* 11. Responsive Breakpoints */
+    @media (max-width: 1023px) {
+      .fc-hero { padding-top: 48px; }
+      .fc-hero-grid { grid-template-columns: 1fr; gap: 36px; }
+      .fc-panel { grid-template-columns: 1fr; }
+      .fc-auth-split { grid-template-columns: 1fr; min-height: auto; }
+      .fc-auth-emblem { display: none; }
+      .fc-auth-brand { min-height: 190px; padding: 24px; }
+      .fc-auth-headline { font-size: 36px; padding-top: 24px; }
+      .fc-auth-col { padding: 28px 24px; }
+    }
+
+    @media (max-width: 767px) {
+      .fc-topbar-inner { height: 64px; }
+      .fc-links, .fc-desktop-cta { display: none; }
+      .fc-mobile-nav { display: block; }
+      .fc-section { padding-top: 52px; padding-bottom: 52px; }
+      .fc-stage { padding: 20px; }
+      .fc-steps-grid, .fc-workout-grid, .fc-macro-grid { grid-template-columns: 1fr; }
+      .fc-window-shell { grid-template-columns: 1fr; }
+      .fc-mock-sidebar { display: none; }
+      .fc-tiles { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 639px) {
+      .fc-container { padding: 0 16px; }
+      .fc-hero { padding-top: 28px; padding-bottom: 36px; }
+      .fc-hero-actions { width: 100%; flex-direction: column; }
+      .fc-hero-actions .fc-btn { width: 100%; }
+      .fc-window, .fc-float-card { display: none; }
+      .fc-mobile-preview { display: flex; }
+      .fc-signin-section { padding-bottom: 56px; }
+    }
   </style>
-  <script>
-    window.FitcoreShell = true;
-    // Before the first paint, read only the last confirmed appearance on this site.
-    const appearanceKey = 'fitcore:appearance:' + new URL('app.html', location.href).pathname;
-    const deviceTheme = () => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    const applyAppearance = theme => {
-      document.documentElement.dataset.theme = theme;
-      document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0a162a' : '#ffffff';
-    };
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const artwork = theme => motion.matches ? 'logo.png' : theme === 'dark' ? 'loader-dark.gif' : 'loader-light.gif';
-    let appearance;
-    try { appearance = localStorage.getItem(appearanceKey); } catch {}
-    applyAppearance(['light','dark'].includes(appearance) ? appearance : deviceTheme());
-  </script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" crossorigin="anonymous" integrity="sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ"></script>
-  <script defer src="account-state.js"></script>
 </head>
-<body>
-  <div id="loader" role="status" aria-label="Loading Fitcore">
-    <img alt="" width="236" height="236" fetchpriority="high">
-    <script>document.querySelector('#loader img').src = artwork(document.documentElement.dataset.theme);</script>
-  </div>
-  <p id="status" role="alert" hidden></p>
-  <button id="retry" type="button" hidden>Try again</button>
-  <iframe id="screen" title="Fitcore" hidden referrerpolicy="no-referrer"></iframe>
-  <div id="sync-alert" role="alert" hidden>Some changes haven’t been saved. <button type="button">Retry save</button></div>
-  <noscript><style>#loader { display: none !important; }</style>Enable JavaScript to sign in to Fitcore.</noscript>
- <script type="module" src="shell-router.js"></script>
+<body class="gateway">
+<div class="main">
+  <main id="pg">
+    <div class="landing" id="top">
+
+      <!-- Hidden hook so fitcore-ui.js never fails if it queries .logo -->
+      <span class="logo" aria-hidden="true" hidden></span>
+
+      <!-- Top Bar -->
+      <div class="fc-topbar" role="banner">
+        <div class="fc-container fc-topbar-inner">
+          <a href="#top" class="fc-brand" aria-label="FitCore.ai Home">
+            <svg width="36" height="36" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M32 6L54 19V45L32 58L10 45V19L32 6Z" class="fc-stroke-primary" stroke-width="3.6" stroke-linejoin="round"/>
+              <path d="M32 15L46 23V41L32 49L18 41V23L32 15Z" class="fc-stroke-sky" stroke-width="2.8" stroke-linejoin="round"/>
+              <path d="M24 26H32M24 26V39M24 32.5H30" class="fc-stroke-primary" stroke-width="3" stroke-linecap="round"/>
+              <path d="M40 27.5C38.5 26 35.5 26 34 28V36C35.5 38 38.5 38 40 36.5" class="fc-stroke-primary" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <span class="fc-brand-name">FitCore<span class="fc-accent">.ai</span></span>
+          </a>
+
+          <div class="fc-links" role="navigation" aria-label="Primary">
+            <a href="#features">Features</a>
+            <a href="#how-it-works">How It Works</a>
+            <a href="#signin">Sign In</a>
+          </div>
+
+          <div class="fc-topbar-right">
+            <a href="#signin" class="fc-btn fc-btn-primary fc-desktop-cta">Get Started</a>
+
+            <details class="fc-mobile-nav">
+              <summary aria-label="Toggle menu">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                  <path d="M4 7h16M4 12h16M4 17h16"/>
+                </svg>
+              </summary>
+              <div class="fc-drawer">
+                <a href="#features">Features</a>
+                <a href="#how-it-works">How It Works</a>
+                <a href="#signin" class="fc-btn fc-btn-primary">Get Started</a>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hero Section -->
+      <section class="fc-container fc-hero">
+        <div class="fc-hero-grid">
+          <div class="fc-hero-copy">
+            <div class="fc-pill">
+              <span class="fc-pill-dot" aria-hidden="true"></span>
+              <span>Unified Fitness &amp; Wellness Workspace</span>
+            </div>
+
+            <h1 class="fc-hero-title">Your fitness journey. Reimagined.</h1>
+
+            <p class="fc-hero-sub">
+              Personalized workouts, intelligent nutrition guidance, AI coaching and progress tracking — built around you.
+            </p>
+
+            <div class="fc-hero-actions">
+              <a href="#signin" class="fc-btn fc-btn-primary">
+                <span>Get Started</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14m-6-6 6 6-6 6"/>
+                </svg>
+              </a>
+              <a href="#features" class="fc-btn fc-btn-secondary">Explore the app</a>
+            </div>
+          </div>
+
+          <div class="fc-hero-visual">
+            <!-- Desktop App Frame -->
+            <div class="fc-window" aria-label="FitCore.ai desktop workspace preview">
+              <div class="fc-window-bar">
+                <div class="fc-window-dots" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </div>
+                <span class="fc-mono fc-muted">fitcore-ai-eight.vercel.app</span>
+                <span class="fc-badge">Synced</span>
+              </div>
+
+              <div class="fc-window-shell">
+                <div class="fc-mock-sidebar" aria-hidden="true">
+                  <div>
+                    <div class="fc-mock-brand">
+                      <svg width="20" height="20" viewBox="0 0 64 64" fill="none">
+                        <path d="M32 6L54 19V45L32 58L10 45V19L32 6Z" class="fc-stroke-primary" stroke-width="4" stroke-linejoin="round"/>
+                        <path d="M32 15L46 23V41L32 49L18 41V23L32 15Z" class="fc-stroke-sky" stroke-width="3" stroke-linejoin="round"/>
+                      </svg>
+                      <span>FitCore</span>
+                    </div>
+                    <div class="fc-mock-nav">
+                      <div class="fc-mock-item is-active">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                        <span>Dashboard</span>
+                      </div>
+                      <div class="fc-mock-item">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c2 6-5 7-2 12 2 0 4-2 5-5 7 7 3 13-3 13S2 16 6 10c0 2 1 3 2 3-1-4 0-8 4-11Z"/></svg>
+                        <span>Workouts</span>
+                      </div>
+                      <div class="fc-mock-item">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13Z"/></svg>
+                        <span>Nutrition</span>
+                      </div>
+                      <div class="fc-mock-item">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3c1 6 2 8 8 9-6 1-7 3-8 9-1-6-2-8-8-9 6-1 7-3 8-9Z"/></svg>
+                        <span>AI Coach</span>
+                      </div>
+                      <div class="fc-mock-item">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l7-7 4 4 7-9m-6 0h6v6"/></svg>
+                        <span>Progress</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="fc-mock-user">
+                    <div class="fc-avatar">AK</div>
+                    <div class="fc-user-meta">
+                      <strong>Aarav K.</strong>
+                      <span>Strength</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="fc-canvas">
+                  <div class="fc-canvas-head">
+                    <div>
+                      <div class="fc-canvas-title">Good morning, Aarav</div>
+                      <div class="fc-canvas-sub">Wednesday · Week 6 · Hypertrophy Split</div>
+                    </div>
+                    <span class="fc-badge fc-badge-good">88% Ready</span>
+                  </div>
+
+                  <div class="fc-tiles">
+                    <div class="fc-tile">
+                      <div class="fc-tile-top">
+                        <span>Today's Session</span>
+                        <span class="fc-badge">Upper Push</span>
+                      </div>
+                      <div>
+                        <div class="fc-tile-val">4 Exercises · 48m</div>
+                        <div class="fc-tile-sub">Incline Bench 4×8 · OHP 3×10</div>
+                      </div>
+                      <div class="fc-progress"><div class="fc-progress-fill" style="width:75%"></div></div>
+                    </div>
+
+                    <div class="fc-tile">
+                      <div class="fc-tile-top">
+                        <span>Nutrition &amp; Water</span>
+                        <span class="fc-mono fc-text-primary">2.4 / 3.0 L</span>
+                      </div>
+                      <div>
+                        <div class="fc-tile-val">1,890 <small>/ 2,450 kcal</small></div>
+                        <div class="fc-tile-sub fc-mono">P 142g · C 198g · F 54g</div>
+                      </div>
+                      <div class="fc-progress"><div class="fc-progress-fill is-cobalt" style="width:77%"></div></div>
+                    </div>
+                  </div>
+
+                  <div class="fc-coach-strip">
+                    <div class="fc-coach-left">
+                      <span class="fc-coach-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3c1 6 2 8 8 9-6 1-7 3-8 9-1-6-2-8-8-9 6-1 7-3 8-9Z"/></svg>
+                      </span>
+                      <p>"Sleep averaged 7h 45m. Add 2.5 kg to your top bench set today."</p>
+                    </div>
+                    <span class="fc-coach-tag">AI Coach</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Floating Weekly Streak Card -->
+            <div class="fc-float-card" aria-hidden="true">
+              <div class="fc-tile-top">
+                <span>Weekly Streak</span>
+                <span class="fc-mono fc-text-good">14d</span>
+              </div>
+              <div class="fc-streak-bars">
+                <span class="fc-streak-bar" style="height:50%"></span>
+                <span class="fc-streak-bar" style="height:66%"></span>
+                <span class="fc-streak-bar is-primary" style="height:84%"></span>
+                <span class="fc-streak-bar is-primary" style="height:100%"></span>
+                <span class="fc-streak-bar" style="height:58%"></span>
+                <span class="fc-streak-bar is-primary" style="height:92%"></span>
+                <span class="fc-streak-bar is-cobalt" style="height:75%"></span>
+              </div>
+            </div>
+
+            <!-- Mobile-Only Compact Training Card -->
+            <div class="fc-mobile-preview" aria-label="FitCore.ai mobile training preview">
+              <div class="fc-tile-top">
+                <strong class="fc-canvas-title">Today's Training</strong>
+                <span class="fc-badge fc-badge-good">88% Ready</span>
+              </div>
+              <div class="fc-tile">
+                <div class="fc-tile-top">
+                  <span class="fc-text-strong">Upper Push · 48 min</span>
+                  <span class="fc-mono fc-text-primary">3/4 sets</span>
+                </div>
+                <div class="fc-progress"><div class="fc-progress-fill" style="width:75%"></div></div>
+              </div>
+              <div class="fc-mobile-metrics">
+                <div class="fc-tile">
+                  <span class="fc-tile-sub">Protein</span>
+                  <strong class="fc-tile-val">142g</strong>
+                </div>
+                <div class="fc-tile">
+                  <span class="fc-tile-sub">Water</span>
+                  <strong class="fc-tile-val">2.4 L</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive 5-Module Showcase (Pure CSS — Zero JS Required) -->
+      <section id="features" class="fc-container fc-section">
+        <div class="fc-showcase">
+          <input class="fc-tab-radio" type="radio" name="fc-module" id="fc-t-workout" checked>
+          <input class="fc-tab-radio" type="radio" name="fc-module" id="fc-t-nutrition">
+          <input class="fc-tab-radio" type="radio" name="fc-module" id="fc-t-coach">
+          <input class="fc-tab-radio" type="radio" name="fc-module" id="fc-t-progress">
+          <input class="fc-tab-radio" type="radio" name="fc-module" id="fc-t-wellness">
+
+          <div class="fc-features-head">
+            <div class="fc-section-intro">
+              <h2>Five focused modules. One calm interface.</h2>
+              <p>Explore the actual FitCore.ai experience across desktop and mobile without switching apps.</p>
+            </div>
+
+            <div class="fc-tabs" role="tablist" aria-label="Product modules">
+              <label class="fc-tab" for="fc-t-workout">Workouts</label>
+              <label class="fc-tab" for="fc-t-nutrition">Nutrition</label>
+              <label class="fc-tab" for="fc-t-coach">AI Coach</label>
+              <label class="fc-tab" for="fc-t-progress">Progress</label>
+              <label class="fc-tab" for="fc-t-wellness">Wellness</label>
+            </div>
+          </div>
+
+          <div class="fc-stage">
+            <!-- Panel 1: Workouts -->
+            <div class="fc-panel fc-p-workout">
+              <div class="fc-panel-copy">
+                <span class="fc-kicker">Personalized Workout Dashboard</span>
+                <h3>Structured splits that adapt as you lift.</h3>
+                <p>Log sets, rest timers, and progressive overload targets in a distraction-free session view.</p>
+                <ul class="fc-checklist">
+                  <li>
+                    <svg width="16" height="16" class="fc-text-good" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>
+                    <span>Auto-regulated load progression</span>
+                  </li>
+                  <li>
+                    <svg width="16" height="16" class="fc-text-good" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>
+                    <span>One-tap exercise swaps for busy gyms</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="fc-workout-grid">
+                <div class="fc-card">
+                  <div class="fc-card-head">
+                    <strong>Upper Body Strength</strong>
+                    <span class="fc-mono fc-muted">48:00</span>
+                  </div>
+                  <div>
+                    <div class="fc-workout-row">
+                      <div>
+                        <strong>Barbell Bench Press</strong>
+                        <span>4 sets · 6–8 reps</span>
+                      </div>
+                      <span class="fc-badge fc-mono">82.5 kg</span>
+                    </div>
+                    <div class="fc-workout-row">
+                      <div>
+                        <strong>Weighted Pull-Ups</strong>
+                        <span>3 sets · 8–10 reps</span>
+                      </div>
+                      <span class="fc-badge fc-mono">+12.5 kg</span>
+                    </div>
+                    <div class="fc-workout-row">
+                      <div>
+                        <strong>Seated Dumbbell Press</strong>
+                        <span>3 sets · 10 reps</span>
+                      </div>
+                      <span class="fc-badge fc-mono">26 kg</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="fc-card fc-timer-card">
+                  <div class="fc-tile-top">
+                    <span class="fc-muted">Rest Timer</span>
+                    <span class="fc-mono fc-text-good">Active</span>
+                  </div>
+                  <div class="fc-timer-digits">01:30</div>
+                  <div class="fc-progress"><div class="fc-progress-fill" style="width:66%"></div></div>
+                  <div class="fc-timer-cta">Log Set 3</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 2: Nutrition -->
+            <div class="fc-panel fc-p-nutrition">
+              <div class="fc-panel-copy">
+                <span class="fc-kicker">Nutrition &amp; Meal Planning</span>
+                <h3>Macro targets and hydration in one glance.</h3>
+                <p>Plan balanced meals around your training days and log water intake with a single tap.</p>
+              </div>
+              <div class="fc-card fc-macro-grid">
+                <div class="fc-macro-card">
+                  <span class="fc-muted">Protein</span>
+                  <strong>142 / 165 g</strong>
+                  <div class="fc-progress"><div class="fc-progress-fill" style="width:86%"></div></div>
+                </div>
+                <div class="fc-macro-card">
+                  <span class="fc-muted">Carbohydrates</span>
+                  <strong>198 / 250 g</strong>
+                  <div class="fc-progress"><div class="fc-progress-fill is-cobalt" style="width:79%"></div></div>
+                </div>
+                <div class="fc-macro-card">
+                  <span class="fc-muted">Hydration</span>
+                  <strong>2.4 / 3.0 L</strong>
+                  <div class="fc-progress"><div class="fc-progress-fill is-good" style="width:80%"></div></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 3: AI Coach -->
+            <div class="fc-panel fc-p-coach">
+              <div class="fc-panel-copy">
+                <span class="fc-kicker">AI Fitness Coach</span>
+                <h3>Contextual guidance built on your real logs.</h3>
+                <p>Ask for form cues, travel-friendly swaps, or recovery adjustments backed by your training history.</p>
+              </div>
+              <div class="fc-card fc-chat-stack">
+                <div class="fc-chat-user">
+                  Only have dumbbells at the hotel today. Keep my Upper Push stimulus?
+                </div>
+                <div class="fc-chat-ai">
+                  Swapped Barbell Bench for Incline Dumbbell Press (4×10 @ 30 kg) and Cable Flyes for Squeeze Press. Total volume stays matched at 14 working sets.
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 4: Progress -->
+            <div class="fc-panel fc-p-progress">
+              <div class="fc-panel-copy">
+                <span class="fc-kicker">Progress Analytics</span>
+                <h3>Clear trends without spreadsheet clutter.</h3>
+                <p>Track estimated 1RM, weekly training volume, and body composition shifts with tabular precision.</p>
+              </div>
+              <div class="fc-card fc-stat-row">
+                <div>
+                  <span class="fc-muted">Estimated Bench 1RM</span>
+                  <div class="fc-big-stat">102.5 kg</div>
+                  <span class="fc-mono fc-text-good">+7.5 kg over 6 weeks</span>
+                </div>
+                <svg width="192" height="90" viewBox="0 0 200 90" fill="none" aria-hidden="true">
+                  <path d="M10 74L52 62L94 56L136 34L190 16" class="fc-stroke-primary" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="190" cy="16" r="4" class="fc-fill-cobalt"/>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Panel 5: Wellness -->
+            <div class="fc-panel fc-p-wellness">
+              <div class="fc-panel-copy">
+                <span class="fc-kicker">Wellness Support</span>
+                <h3>Recovery, sleep, and mental clarity built in.</h3>
+                <p>Pair physical training with daily readiness check-ins, breathwork prompts, and stress tracking.</p>
+              </div>
+              <div class="fc-card fc-stat-row">
+                <div>
+                  <span class="fc-muted">Daily Readiness</span>
+                  <div class="fc-big-stat">88 / 100</div>
+                </div>
+                <div class="fc-chip-row">
+                  <span class="fc-badge">Sleep 7h 45m</span>
+                  <span class="fc-badge fc-badge-good">Low Stress</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- How It Works -->
+      <section id="how-it-works" class="fc-container fc-section">
+        <div class="fc-section-intro">
+          <h2>From sign-in to your first session in under a minute.</h2>
+        </div>
+
+        <div class="fc-steps-grid">
+          <article class="fc-step-card">
+            <div>
+              <span class="fc-kicker fc-mono">Step 1</span>
+              <h3>Sign in with Google</h3>
+              <p>One-click Google authentication keeps your workouts, meals, and preferences synced across devices.</p>
+            </div>
+            <div class="fc-step-foot">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span>Privacy &amp; security protected</span>
+            </div>
+          </article>
+
+          <article class="fc-step-card">
+            <div>
+              <span class="fc-kicker fc-mono">Step 2</span>
+              <h3>Personalize your profile</h3>
+              <p>Choose your goal — build muscle, lose fat, or improve endurance — plus weekly schedule and dietary preferences.</p>
+            </div>
+            <div class="fc-step-foot">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+              <span>Tailored macro &amp; split targets</span>
+            </div>
+          </article>
+
+          <article class="fc-step-card">
+            <div>
+              <span class="fc-kicker fc-mono">Step 3</span>
+              <h3>Train, log &amp; adapt</h3>
+              <p>Step into your dashboard, follow today's plan, and lean on the AI coach whenever life changes your schedule.</p>
+            </div>
+            <div class="fc-step-foot">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 17l7-7 4 4 7-9m-6 0h6v6"/></svg>
+              <span>Real-time progress analytics</span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Integrated Split-Screen Google Sign-In Section (Always Mounted for auth-screen.js) -->
+      <section id="signin" class="fc-container fc-signin-section">
+        <div class="fc-auth-split">
+          <!-- Left Navy Brand Panel -->
+          <div class="fc-auth-brand">
+            <svg class="fc-auth-arcs" width="500" height="700" viewBox="0 0 500 700" fill="none" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <path d="M-40 720C40 420 220 280 540 240" stroke="#5AA9E6" stroke-width="2"/>
+              <path d="M10 720C90 450 250 320 540 280" stroke="#95B3FF" stroke-width="18"/>
+              <path d="M60 720C140 480 280 360 540 320" stroke="#5AA9E6" stroke-width="2"/>
+              <path d="M110 720C190 510 310 400 540 360" stroke="#5AA9E6" stroke-width="1.5"/>
+            </svg>
+
+            <div class="fc-auth-brand-top">
+              <div class="fc-brand-light">
+                <svg width="32" height="32" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <path d="M32 6L54 19V45L32 58L10 45V19L32 6Z" stroke="#FFFFFF" stroke-width="3.6" stroke-linejoin="round"/>
+                  <path d="M32 15L46 23V41L32 49L18 41V23L32 15Z" stroke="#5AA9E6" stroke-width="2.8" stroke-linejoin="round"/>
+                  <path d="M24 26H32M24 26V39M24 32.5H30" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M40 27.5C38.5 26 35.5 26 34 28V36C35.5 38 38.5 38 40 36.5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+                <span>FitCore</span>
+              </div>
+              <a href="#top" class="fc-back-pill">Back to top</a>
+            </div>
+
+            <div class="fc-auth-headline">
+              Find your<br><em>rhythm.</em>
+            </div>
+          </div>
+
+          <!-- Center Signature FC Emblem (Desktop) -->
+          <div class="fc-auth-emblem" aria-hidden="true">
+            <svg width="58" height="58" viewBox="0 0 96 96" fill="none">
+              <circle cx="48" cy="48" r="42" class="fc-stroke-outline" stroke-width="2.5"/>
+              <path d="M48 22L70 35V61L48 74L26 61V35L48 22Z" class="fc-stroke-primary" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M48 31L62 39V57L48 65L34 57V39L48 31Z" class="fc-stroke-sky" stroke-width="2.5" stroke-linejoin="round"/>
+              <path d="M39 42H48M39 42V55M39 48.5H46" class="fc-stroke-primary" stroke-width="2.8" stroke-linecap="round"/>
+              <path d="M57 43.5C55.5 42 52.5 42 51 44V52C52.5 54 55.5 54 57 52.5" class="fc-stroke-primary" stroke-width="2.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+
+          <!-- Right Sign-In Column (Exact Original auth-screen.js Hooks) -->
+          <div class="fc-auth-col">
+            <section class="entry" aria-labelledby="signin-title">
+              <h1 id="signin-title">Welcome to Fitcore</h1>
+              <p class="m" role="status" id="signin-status">Checking your session…</p>
+
+              <label class="policy-check">
+                <input id="accept-policy" type="checkbox" required autocomplete="off" disabled>
+                <span>I agree to the <a href="policy.html#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> and <a href="policy.html#security" target="_blank" rel="noopener noreferrer">Security Policy</a>.</span>
+              </label>
+
+              <button type="button" class="btn google" data-act="google" aria-describedby="signin-status" disabled>
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+                  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
+                  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                </svg>
+                Continue with Google
+              </button>
+
+              <div class="field-error" role="alert" hidden></div>
+            </section>
+
+            <div class="fc-auth-foot">Your progress stays with your account.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Footer -->
+      <div class="fc-footer" role="contentinfo">
+        <div class="fc-container fc-footer-inner">
+          <div class="fc-footer-brand">
+            <strong>FitCore.ai</strong>
+            <span>· Your progress stays with your account.</span>
+          </div>
+          <div class="fc-footer-links">
+            <a href="#features">Features</a>
+            <a href="#how-it-works">How It Works</a>
+            <a href="policy.html#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+            <a href="policy.html#security" target="_blank" rel="noopener noreferrer">Security Policy</a>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
 </body>
 </html>
