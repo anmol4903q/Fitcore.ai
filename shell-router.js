@@ -9,7 +9,7 @@
     const cleanRouting = location.hostname.endsWith('.vercel.app');
     const route = cleanRouting ? Object.keys(routes).find(key => location.pathname === '/' + key) : undefined;
     const requested = route ? routes[route] : pages.has(query.get('page')) ? query.get('page') : 'index.html';
-    let destination = requested === 'auth.html' ? 'index.html' : requested;
+    let destination = requested;
     if (query.get('setup') === '1') destination = 'profile-setup.html';
     if (destination === 'profile-setup.html' && query.get('edit') === '1') destination += '?edit=1';
     // The fixed Google callback replaces this document. Keep only an internal
@@ -130,9 +130,12 @@
           saveAlert.hidden = true;
           mount('auth.html');
         });
-        const user = await FitcoreAuth.ready();
-        if (user) mount(window.fitcoreDestination());
-        else mount('auth.html');
+        const user = await Promise.race([
+  FitcoreAuth.ready(),
+  new Promise(resolve => setTimeout(() => resolve(null), 8000))
+]);
+if (user) mount(window.fitcoreDestination());
+else mount('auth.html');
       } catch (error) {
         if (error.cause === 'oauth') {
           mount('auth.html?error=oauth');
