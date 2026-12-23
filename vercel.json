@@ -1,44 +1,18 @@
+
 {
   "framework": null,
   "buildCommand": "mkdir -p dist && cp *.html *.css *.js *.png *.gif public-config.json dist/",
   "outputDirectory": "dist",
   "installCommand": "echo 'No dependencies required'",
   "rewrites": [
-    {
-      "source": "/dashboard",
-      "destination": "/app.html"
-    },
-    {
-      "source": "/workout",
-      "destination": "/app.html"
-    },
-    {
-      "source": "/nutrition",
-      "destination": "/app.html"
-    },
-    {
-      "source": "/wellness",
-      "destination": "/app.html"
-    },
-    {
-      "source": "/progress",
-      "destination": "/app.html"
-    },
-    {
-      "source": "/coach",
-      "destination": "/app.html"
-    },
-    {
-      "source": "/profile",
-      "destination": "/app.html"
-    },
-    {
-      "source": "/onboarding",
-      "destination": "/app.html"
-    },
-    {
-      "source": "/login",
-      "destination": "/app.html"
-    }
+    { "source": "/dashboard", "destination": "/app.html" },
+    { "source": "/workout", "destination": "/app.html" },
+    { "source": "/nutrition", "destination": "/app.html" },
+    { "source": "/wellness", "destination": "/app.html" },
+    { "source": "/progress", "destination": "/app.html" },
+    { "source": "/coach", "destination": "/app.html" },
+    { "source": "/profile", "destination": "/app.html" },
+    { "source": "/onboarding", "destination": "/app.html" },
+    { "source": "/login", "destination": "/app.html" }
   ]
 }
