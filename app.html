@@ -1844,5 +1844,18 @@
     </div>
   </main>
 </div>
+  <script>
+  // On the auth page, reveal the sign-in modal immediately.
+  (function () {
+    var overlay = document.getElementById('auth-overlay');
+    var loader = document.getElementById('auth-loader');
+    var card = document.getElementById('auth-card');
+    if (!overlay || !loader || !card) return;
+    overlay.removeAttribute('hidden');
+    loader.setAttribute('hidden', '');
+    card.removeAttribute('hidden');
+    document.body.classList.add('fc-modal-open');
+  })();
+</script>
 </body>
 </html>
