@@ -62,13 +62,20 @@
     });
   });
 
-  // Auth modal (Hexagonal loader -> Split-screen Google sign-in)
+  // Auth modal uses the original application loader artwork.
   var overlay = document.getElementById('auth-overlay');
   var loader = document.getElementById('auth-loader');
   var card = document.getElementById('auth-card');
   var loaderTimer = null;
   var hasLoadedOnce = false;
-  var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var loaderImage = loader && loader.querySelector('img');
+  function syncLoaderArtwork() {
+    if (loaderImage) loaderImage.src = motion.matches ? 'logo.png' : root.dataset.theme === 'dark' ? 'loader-dark.gif' : 'loader-light.gif';
+  }
+  syncLoaderArtwork();
+  motion.addEventListener('change', syncLoaderArtwork);
+  new MutationObserver(syncLoaderArtwork).observe(root, {attributes:true, attributeFilter:['data-theme']});
 
   function openAuth(skipLoader) {
     if (!overlay || !loader || !card) return;
@@ -76,13 +83,14 @@
     overlay.removeAttribute('hidden');
     document.body.classList.add('fc-modal-open');
 
-    if (skipLoader || hasLoadedOnce || reducedMotion) {
+    if (skipLoader || hasLoadedOnce || motion.matches) {
       loader.setAttribute('hidden', '');
       card.removeAttribute('hidden');
       hasLoadedOnce = true;
       return;
     }
 
+    syncLoaderArtwork();
     loader.removeAttribute('hidden');
     card.setAttribute('hidden', '');
     loaderTimer = setTimeout(function () {
