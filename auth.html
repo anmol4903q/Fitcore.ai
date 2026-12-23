@@ -6,29 +6,48 @@
   <link rel="icon" href="logo.png">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
-  <meta name="description" content="Sign in to Fitcore with Google to plan your workouts and track nutrition and progress.">
+  <meta name="description" content="Personalized workouts, nutrition, AI coaching and progress tracking with Fitcore.ai.">
   <meta name="robots" content="noindex">
   <meta property="og:title" content="Sign in | Fitcore.ai">
   <meta property="og:description" content="Sign in or create your Fitcore account with Google.">
   <meta property="og:image" content="https://anmol4903q.github.io/Fitcore.ai/Fitcore-Preview.png">
-  <title>Sign in | Fitcore.ai</title>
+  <title>Find your rhythm | Fitcore.ai</title>
   <script src="page-entry.js"></script>
   <link rel="stylesheet" href="fitcore.css">
   <script src="supabase-config.js"></script>
   <script src="fitcore-ui.js"></script>
   <script src="auth-screen.js" defer></script>
-</head>
+<style>
+.gateway .main,.gateway #pg{height:auto;min-height:100%;overflow:visible}
+.landing{max-width:1240px;margin:auto;padding:0 clamp(20px,5vw,64px);color:var(--t)}
+.land-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:76px;border-bottom:1px solid var(--s2)}
+.land-nav .logo img{width:145px}.land-links{display:flex;gap:24px;align-items:center}
+.landing a{color:inherit;text-decoration:none}.landing a:hover{text-decoration:underline}
+.land-cta{display:inline-flex;align-items:center;justify-content:center;background:var(--a);color:var(--ak)!important;padding:14px 22px;border-radius:10px;font-weight:650;white-space:nowrap;transition:transform .18s}
+.land-cta:hover{transform:translateY(-2px);text-decoration:none!important}
+.land-hero{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,72px);align-items:center;padding:76px 0}
+.land-kicker{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--m)}
+.land-hero h1{font-size:clamp(42px,5.5vw,76px);line-height:1.04;letter-spacing:-.055em;margin:18px 0;color:var(--t)}
+.land-hero h1 em{font-style:normal;color:var(--a)}.land-copy{font-size:18px;line-height:1.65;color:var(--m);max-width:480px;margin:0 0 28px}
+.land-actions{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.landing .brand-side{display:flex;margin:0;min-height:390px;padding:32px;justify-content:space-between}
+.landing .brand-side .headline{font-size:clamp(38px,5vw,65px);position:relative;z-index:1}
+.land-preview{position:relative;z-index:1;background:#102c65;color:white;border:1px solid #5477b8;border-radius:16px;padding:20px;max-width:330px;align-self:flex-end;box-shadow:0 18px 50px #0003}
+.land-preview strong{display:block;font-size:21px;margin:8px 0}.land-preview small{color:#d4e1ff}.land-preview div{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.land-preview span{background:#ffffff16;padding:7px 10px;border-radius:8px}
+.land-section{padding:58px 0;border-top:1px solid var(--s2)}.land-section h2{font-size:clamp(28px,4vw,42px);letter-spacing:-.035em;margin:10px 0 24px}
+.land-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.land-card{background:var(--s);border:1px solid var(--s2);border-radius:16px;padding:24px}.land-card h3{font-size:20px;margin:12px 0}.land-card p{color:var(--m);line-height:1.55;margin:0}.land-num{color:var(--a);font-weight:700;font-size:13px}
+.land-signin{display:grid;grid-template-columns:1fr 1fr;gap:30px;background:var(--s);border:1px solid var(--s2);border-radius:24px;padding:clamp(22px,5vw,56px);align-items:center;scroll-margin-top:20px}.landing .entry{margin:0 auto;padding:0;max-width:420px}.landing .entry .google{width:100%}.land-footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:30px 0;color:var(--m);font-size:13px}
+@keyframes land-enter{from{opacity:0;transform:translateY(15px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:no-preference){.land-hero>div{animation:land-enter .55s ease both}.land-hero>.brand-side{animation:land-enter .65s .12s ease both}html{scroll-behavior:smooth}}
+@media(max-width:760px){.land-hero,.land-signin{grid-template-columns:1fr}.land-hero{padding:42px 0}.land-grid{grid-template-columns:1fr}.land-links>a:not(.land-cta){display:none}.landing .brand-side{min-height:330px}.land-section{padding:36px 0}.land-nav .logo img{width:115px}}
+@media(prefers-reduced-motion:reduce){.land-cta{transition:none}}
+</style></head>
 <body class="gateway">
-  <div class="main">
-    <main id="pg">
-      <div class="access">
-        <section class="brand-side">
-          <div class="logo"></div>
-          <div class="headline">Find your<br><em>rhythm.</em></div>
-        </section>
-        <div class="account-side">
-          <div class="gate-tools"><span class="logo"></span></div>
-          <section class="entry" aria-labelledby="signin-title">
+<div class="main"><main id="pg"><div class="landing">
+<header class="land-nav"><a href="#home" aria-label="Fitcore home"><span class="logo"></span></a><nav class="land-links" aria-label="Landing navigation"><a href="#features">Features</a><a href="#how">How it works</a><a class="land-cta" href="#signin">Get started</a></nav></header>
+<section class="land-hero" id="home"><div><span class="land-kicker">Fitness · Nutrition · Wellness</span><h1>Your fitness journey. <em>Reimagined.</em></h1><p class="land-copy">Personalized workouts, nutrition guidance, AI coaching and progress tracking — built around you.</p><div class="land-actions"><a class="land-cta" href="#signin">Get started →</a><a href="#features">Explore the app</a></div></div><section class="brand-side" aria-label="Fitcore product illustration"><div class="logo"></div><div class="headline">Find your<br><em>rhythm.</em></div><div class="land-preview"><small>YOUR FITNESS WORKSPACE · ILLUSTRATION</small><strong>One place for your goals.</strong><div><span>Workouts</span><span>Nutrition</span><span>AI Coach</span><span>Progress</span></div></div></section></section>
+<section class="land-section" id="features"><span class="land-kicker">The experience</span><h2>Everything in your corner.</h2><div class="land-grid"><article class="land-card"><span class="land-num">01</span><h3>Personalized workouts</h3><p>Explore workout plans built around your fitness goals.</p></article><article class="land-card"><span class="land-num">02</span><h3>Nutrition planning</h3><p>Explore meal guidance and track your nutrition.</p></article><article class="land-card"><span class="land-num">03</span><h3>AI coach</h3><p>Ask questions and explore fitness guidance.</p></article><article class="land-card"><span class="land-num">04</span><h3>Progress tracking</h3><p>Keep track of your fitness journey over time.</p></article><article class="land-card"><span class="land-num">05</span><h3>Wellness</h3><p>Make room for mental wellbeing alongside training.</p></article></div></section>
+<section class="land-section" id="how"><span class="land-kicker">Getting started</span><h2>Find your rhythm in three steps.</h2><div class="land-grid"><article class="land-card"><span class="land-num">01</span><h3>Sign in</h3><p>Continue with your Google account.</p></article><article class="land-card"><span class="land-num">02</span><h3>Personalize</h3><p>Set up your profile and preferences.</p></article><article class="land-card"><span class="land-num">03</span><h3>Get moving</h3><p>Explore your dashboard and track your journey.</p></article></div></section>
+<section class="land-signin" id="signin"><div><span class="land-kicker">Your next step</span><h2>Make fitness your own.</h2><p class="land-copy">Your progress stays with your account.</p></div>          <section class="entry" aria-labelledby="signin-title">
             <h1 id="signin-title">Welcome to Fitcore</h1>
             <p class="m" role="status" id="signin-status">Checking your session…</p>
             <label class="policy-check">
@@ -46,10 +65,6 @@
             </button>
             <div class="field-error" role="alert" hidden></div>
           </section>
-          <div class="privacy">Your progress stays with your account.</div>
-        </div>
-      </div>
-    </main>
-  </div>
-</body>
-</html>
+</section>
+<footer class="land-footer"><span>Fitcore.ai · Find your rhythm.</span><span><a href="policy.html#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> · <a href="policy.html#security" target="_blank" rel="noopener noreferrer">Security Policy</a></span></footer>
+</div></main></div></body></html>
