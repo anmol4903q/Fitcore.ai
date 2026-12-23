@@ -1306,3 +1306,23 @@ html[data-theme="dark"] .fc-panel-kicker { color: var(--fc-primary); }
   .fc-mobile-preview { display: flex; }
   .fc-cta-action .fc-btn { width: 100%; }
 }
+
+/* Landing owns its document layout; dashboard CSS is deliberately not loaded. */
+html { height: auto; min-height: 100%; overflow-x: clip; overflow-y: auto; scrollbar-gutter: stable; color-scheme: light; }
+html.dark, html[data-theme="dark"] { color-scheme: dark; }
+body.gateway.fc-landing { display: block; width: 100%; height: auto; min-height: 100vh; overflow: visible; font-size: 16px; line-height: 1.5; overflow-wrap: normal; }
+body.gateway.fc-landing .main, body.gateway.fc-landing #pg { position: static; max-width: none; min-width: 0; }
+.fc-container { width: 100%; }
+.fc-hero-grid > *, .fc-window-shell > *, .fc-tiles > *, .fc-panel > * { min-width: 0; }
+.fc-sidebar { width: auto; gap: 16px; }
+.fc-sidebar-item { white-space: nowrap; }
+.fc-canvas { min-width: 0; }
+.fc-tile-top { flex-wrap: wrap; }
+.fc-landing button { border-style: solid; }
+.fc-landing .entry .btn.google { white-space: nowrap; }
+html:has(body.fc-modal-open) { overflow-y: hidden; }
+.fc-overlay { align-items: safe center; }
+.fc-auth-card { flex-shrink: 0; }
+.fc-landing [id] { scroll-margin-top: 90px; }
+html:not([data-fitcore-access]) body { visibility: hidden; }
+@media (min-width: 1024px) { .fc-window-shell { grid-template-columns: 140px minmax(0, 1fr); } .fc-sidebar { padding: 12px; } .fc-sidebar-item { padding-inline: 6px; } .fc-canvas { padding: 16px; } .fc-tile { padding: 12px; } }
