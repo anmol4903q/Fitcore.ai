@@ -135,14 +135,32 @@ function focusTarget(hash){
     if(!document.activeElement?.closest('aside'))pg.focus({preventScroll:true})
   }
 }
+
+const cleanPaths = {
+  'index.html': '/dashboard',
+  'workout.html': '/workout',
+  'diet.html': '/nutrition',
+  'mental.html': '/wellness',
+  'progress.html': '/progress',
+  'coach.html': '/coach',
+  'profile.html': '/profile'
+}
+
 function setAddress(route,method){
   const url=new URL(shell.location.href)
   url.search=''
   url.hash=''
-  url.searchParams.set('page',route[0])
+
+  if(url.hostname.endsWith('.vercel.app') && cleanPaths[route[0]]){
+    url.pathname=cleanPaths[route[0]]
+  }else{
+    url.searchParams.set('page',route[0])
+  }
+
   if(url.href!==shell.location.href)shell.history[method](null,'',url)
   shell.document.title=document.title=(shell.FITCORE_CONFIG.preview?'Preview · ':'')+route[2]+' · Fitcore.ai'
 }
+
 function firstScreenReady(){
   if(!pg.hasAttribute('data-starting'))return
   pg.removeAttribute('data-starting')
@@ -275,11 +293,18 @@ async function navigate(route,hash='',method='pushState'){
     if(navigation===controller)navigation=null
   }
 }
+
 function onHistory(){
-  const file=new URL(shell.location.href).searchParams.get('page')
+  const url=new URL(shell.location.href)
+
+  const file=Object.keys(cleanPaths).find(
+    key=>cleanPaths[key]===url.pathname
+  ) || url.searchParams.get('page')
+
   const route=byFile(file==='mental.html'?'coach.html':file)
   if(route)navigate(route,'','replaceState')
 }
+
 shell.addEventListener('popstate',onHistory)
 window.addEventListener('pagehide',()=>{
   navigation?.abort()
