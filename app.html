@@ -46,7 +46,7 @@
   </style>
   <script>
     window.FitcoreShell = true;
-    // Before the first paint, read only the last confirmed appearance on this site.
+    // Before the first paint, read only the last confirmed appearance on this site. aka index.html
     const appearanceKey = 'fitcore:appearance:' + new URL('app.html', location.href).pathname;
     const deviceTheme = () => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     const applyAppearance = theme => {
